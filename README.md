@@ -24,6 +24,12 @@ Read this project. Using the list at https://github.com/rahujeyarose/shiplist, t
 - Test only apps you own or have permission to test.
 - If your app handles money, health or children's data, get a qualified person to review it. Legal and privacy duties are not covered here.
 
+## Get your report
+
+Paste one prompt into your AI coding tool and get a score out of 100, with 25 touch-points marked 🟢 Green, 🟠 Orange, 🔴 Red or ⚫ Black.
+
+**[Run the report](REPORT.md)**
+
 ## The basics
 
 Twelve things for any basic AI app. Each says what passing looks like and links to how. The last two matter only if your app calls an AI model.
