@@ -7,7 +7,7 @@
 ## How to use it
 
 1. Start with [the basics](#the-basics). For more, move on to [the full list](#the-list): **Before you ship** (52 items), then **As you grow** (31 items) when you need it.
-2. Copy either one into an issue in your own repository, so you can tick items off.
+2. To tick items off, copy the full list into an issue in your own repository.
 3. Open an item, try it on your app, and paste its prompt into your AI tool if it needs work.
 4. Skip what doesn't apply. An app with no accounts has no password reset.
 
