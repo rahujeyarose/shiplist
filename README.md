@@ -26,22 +26,44 @@ Read this project. Using the list at https://github.com/rahujeyarose/shiplist, t
 
 ## The basics
 
-Twelve things for any basic AI app. The last two matter only if your app calls an AI model.
+Twelve things for any basic AI app. Each says what passing looks like and links to how. The last two matter only if your app calls an AI model.
 
-| # | Basic | Pass when | How |
-|---|---|---|---|
-| 1 | **Secrets stay private** | No keys in the frontend, public files or git history | [1](topics/01-secrets.md#api-keys-are-out-of-the-frontend "API keys are out of the frontend") [2](topics/01-secrets.md#environment-variables-are-not-exposed "Environment variables are not exposed") [3](topics/01-secrets.md#no-files-are-exposed "No files are exposed") [4](topics/01-secrets.md#git-history-holds-no-secrets "Git history holds no secrets") |
-| 2 | **Sign-in is solid** | The server enforces sign-in, roles and admin pages. If you store passwords, they are hashed and reset links expire in 30 minutes | [1](topics/02-sign-in-and-access.md#authentication-and-authorisation-are-enforced "Authentication and authorisation are enforced") [2](topics/02-sign-in-and-access.md#roles-are-enforced-on-the-server "Roles are enforced on the server") [3](topics/02-sign-in-and-access.md#admin-routes-are-protected "Admin routes are protected") [4](topics/02-sign-in-and-access.md#passwords-are-hashed-and-salted "Passwords are hashed and salted") [5](topics/02-sign-in-and-access.md#password-reset-links-expire-in-30-minutes "Password reset links expire in 30 minutes") |
-| 3 | **Users see only their own data** | User B cannot open user A's records | [1](topics/02-sign-in-and-access.md#users-can-only-reach-their-own-data "Users can only reach their own data") |
-| 4 | **The database is locked** | It cannot be read with only public access | [1](topics/05-data.md#the-database-is-locked-down "The database is locked down") |
-| 5 | **Input can't attack you** | Forms are validated, and SQL injection and XSS are blocked | [1](topics/03-input-and-attacks.md#input-is-validated-and-sanitised "Input is validated and sanitised") [2](topics/03-input-and-attacks.md#sql-injection-is-closed "SQL injection is closed") [3](topics/03-input-and-attacks.md#cross-site-scripting-is-blocked "Cross-site scripting is blocked") |
-| 6 | **Requests are limited** | Repeated attempts are slowed or refused | [1](topics/04-web-security.md#requests-are-rate-limited "Requests are rate limited") |
-| 7 | **Live settings are safe** | Debug is off, CORS is strict and security headers are set | [1](topics/07-seeing-whats-happening.md#debug-mode-is-off-in-production "Debug mode is off in production") [2](topics/04-web-security.md#cors-is-strict "CORS is strict") [3](topics/04-web-security.md#security-headers-are-set "Security headers are set") |
-| 8 | **Packages are clean** | No known vulnerabilities or unused packages | [1](topics/09-code-and-release.md#dependencies-are-updated-and-free-of-known-holes "Dependencies are updated and free of known holes") [2](topics/09-code-and-release.md#unused-packages-are-removed "Unused packages are removed") |
-| 9 | **Failures are visible** | Users get a clear message and you get a log | [1](topics/06-failures.md#no-error-goes-unhandled "No error goes unhandled") [2](topics/06-failures.md#failure-states-have-their-own-screens "Failure states have their own screens") [3](topics/07-seeing-whats-happening.md#logs-are-structured "Logs are structured") |
-| 10 | **You can undo a bad release** | You have tried rolling back once | [1](topics/09-code-and-release.md#you-can-roll-back-quickly "You can roll back quickly") |
-| 11 | **Prompt injection is contained** | Text from users or documents cannot make the AI reveal data or take actions the user is not allowed to | [1](topics/11-ai-features.md#prompt-injection-is-contained "Prompt injection is contained") |
-| 12 | **AI spending is capped** | There is a limit per user, and a hard budget with your provider where offered | [1](topics/11-ai-features.md#ai-spending-is-capped "AI spending is capped") |
+1. **Secrets stay private**<br>
+    No keys in the frontend, public files or git history.<br>
+    How: [API keys](topics/01-secrets.md#api-keys-are-out-of-the-frontend) · [Environment variables](topics/01-secrets.md#environment-variables-are-not-exposed) · [Exposed files](topics/01-secrets.md#no-files-are-exposed) · [Git history](topics/01-secrets.md#git-history-holds-no-secrets)
+2. **Sign-in is solid**<br>
+    The server enforces sign-in, roles and admin pages. If you store passwords, they are hashed and reset links expire in 30 minutes.<br>
+    How: [Sign-in](topics/02-sign-in-and-access.md#authentication-and-authorisation-are-enforced) · [Roles](topics/02-sign-in-and-access.md#roles-are-enforced-on-the-server) · [Admin pages](topics/02-sign-in-and-access.md#admin-routes-are-protected) · [Password hashing](topics/02-sign-in-and-access.md#passwords-are-hashed-and-salted) · [Reset links](topics/02-sign-in-and-access.md#password-reset-links-expire-in-30-minutes)
+3. **Users see only their own data**<br>
+    User B cannot open user A's records.<br>
+    How: [Own data only](topics/02-sign-in-and-access.md#users-can-only-reach-their-own-data)
+4. **The database is locked**<br>
+    It cannot be read with only public access.<br>
+    How: [Database access](topics/05-data.md#the-database-is-locked-down)
+5. **Input can't attack you**<br>
+    Forms are validated, and SQL injection and XSS are blocked.<br>
+    How: [Input validation](topics/03-input-and-attacks.md#input-is-validated-and-sanitised) · [SQL injection](topics/03-input-and-attacks.md#sql-injection-is-closed) · [XSS](topics/03-input-and-attacks.md#cross-site-scripting-is-blocked)
+6. **Requests are limited**<br>
+    Repeated attempts are slowed or refused.<br>
+    How: [Rate limiting](topics/04-web-security.md#requests-are-rate-limited)
+7. **Live settings are safe**<br>
+    Debug is off, CORS is strict and security headers are set.<br>
+    How: [Debug mode](topics/07-seeing-whats-happening.md#debug-mode-is-off-in-production) · [CORS](topics/04-web-security.md#cors-is-strict) · [Security headers](topics/04-web-security.md#security-headers-are-set)
+8. **Packages are clean**<br>
+    No known vulnerabilities or unused packages.<br>
+    How: [Vulnerable packages](topics/09-code-and-release.md#dependencies-are-updated-and-free-of-known-holes) · [Unused packages](topics/09-code-and-release.md#unused-packages-are-removed)
+9. **Failures are visible**<br>
+    Users get a clear message and you get a log.<br>
+    How: [Error handling](topics/06-failures.md#no-error-goes-unhandled) · [Failure screens](topics/06-failures.md#failure-states-have-their-own-screens) · [Logging](topics/07-seeing-whats-happening.md#logs-are-structured)
+10. **You can undo a bad release**<br>
+    You have tried rolling back once.<br>
+    How: [Rollback](topics/09-code-and-release.md#you-can-roll-back-quickly)
+11. **Prompt injection is contained**<br>
+    Text from users or documents cannot make the AI reveal data or take actions the user is not allowed to.<br>
+    How: [Prompt injection](topics/11-ai-features.md#prompt-injection-is-contained)
+12. **AI spending is capped**<br>
+    There is a limit per user, and a hard budget with your provider where offered.<br>
+    How: [AI spending](topics/11-ai-features.md#ai-spending-is-capped)
 
 ## The list
 
