@@ -10,6 +10,8 @@ Paste one prompt into your AI coding tool and get a score out of 100, with 25 to
 
 **[Run the report](REPORT.md)** · [See a sample report](SAMPLE-REPORT.md)
 
+Want real tests for leaked keys, headers and vulnerable packages too? **[Run the scan](SCAN.md)**.
+
 ## The basics
 
 Twelve things for any basic AI app. Each says what passing looks like and links to how. The last two matter only if your app calls an AI model.
