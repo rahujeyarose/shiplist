@@ -2,7 +2,7 @@
 
 Keys and passwords that must never reach the public.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## API keys are out of the frontend
 

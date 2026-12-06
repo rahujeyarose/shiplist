@@ -2,7 +2,7 @@
 
 Things will break. Decide what happens when they do.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## No error goes unhandled
 

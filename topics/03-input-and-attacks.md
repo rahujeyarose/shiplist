@@ -2,7 +2,7 @@
 
 Treat everything that arrives from outside as hostile.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## Input is validated and sanitised
 
@@ -114,4 +114,32 @@ For every server-side fetch of a user-supplied URL, allow only expected hosts or
 
 ```text
 Allow redirects only to relative paths or a fixed list of destinations.
+```
+
+## File uploads are safe
+
+**Before you ship**
+
+**Why it matters:** An upload can carry a harmful file, fill your storage or overwrite another person's file.
+
+**Try it:** On your own app, upload a very large file, a renamed program and a file called `../test`.
+
+**Ask your AI tool:**
+
+```text
+Review every upload: limit size and number, verify the real file type on the server, generate the stored name yourself, keep files out of any folder that runs code, and make private files require permission.
+```
+
+## Webhooks are verified
+
+**Before you ship**
+
+**Why it matters:** A webhook is a message another service sends you, such as a payment notice. Without verification, anyone can send a fake one.
+
+**Try it:** Send your webhook address a made-up event with no signature. It should be refused.
+
+**Ask your AI tool:**
+
+```text
+Find every webhook endpoint. Verify the sender's signature on the raw request body, reject old or repeated events, and confirm important facts such as payment status with the provider.
 ```

@@ -2,7 +2,7 @@
 
 Last things to look at before you tell the world.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## It works on phones
 
@@ -16,6 +16,20 @@ Last things to look at before you tell the world.
 
 ```text
 Fix layouts that overflow, targets too small to tap and inputs hidden by the keyboard, at widths from 320px up.
+```
+
+## People with disabilities can use it
+
+**Before you ship**
+
+**Why it matters:** This is called accessibility. If someone can't see well or can't use a mouse, they should still be able to use your app.
+
+**Try it:** Use the main journey with only the keyboard, then with a screen reader, and run an automated audit such as Lighthouse or axe.
+
+**Ask your AI tool:**
+
+```text
+Audit accessibility against WCAG 2.2 AA: keyboard use and visible focus, labels on every control, text contrast, alt text, and zoom to 200%. List what an automated tool cannot judge.
 ```
 
 ## Character encoding is correct

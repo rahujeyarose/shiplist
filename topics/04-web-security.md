@@ -2,7 +2,7 @@
 
 Settings that protect every request.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## HTTPS and TLS are on everywhere
 

@@ -2,7 +2,7 @@
 
 Who people are, and what they are allowed to do.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## Authentication and authorisation are enforced
 

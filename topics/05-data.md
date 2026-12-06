@@ -2,7 +2,7 @@
 
 Keeping data safe, correct and fast.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## The database is locked down
 

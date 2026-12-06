@@ -2,7 +2,7 @@
 
 You cannot fix what you cannot see.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## Debug mode is off in production
 

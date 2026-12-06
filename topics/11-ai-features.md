@@ -2,7 +2,7 @@
 
 For apps that call an AI model.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## Prompt injection is contained
 
@@ -30,4 +30,18 @@ Map what text reaches our AI model and what data and tools it can use. Make ever
 
 ```text
 Add per-user and overall limits on AI requests and tokens, cap input and output length and agent steps, keep the model key on the server, and tell me which budget limits and alerts my provider offers.
+```
+
+## Only necessary user data goes to the AI
+
+**Before you ship**
+
+**Why it matters:** Whatever you put in a prompt leaves your app. It may be stored or logged by the model provider.
+
+**Try it:** Log one real-looking test prompt in development and read exactly what is sent.
+
+**Ask your AI tool:**
+
+```text
+List every piece of user data sent to an AI model and why it is needed. Remove what isn't, mask personal and secret values, tell me how the provider stores and uses what we send, and say what I should tell users.
 ```

@@ -2,7 +2,7 @@
 
 Changing the app without breaking it.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## Dependencies are updated and free of known holes
 

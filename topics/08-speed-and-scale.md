@@ -2,7 +2,7 @@
 
 For when more people show up. Measure before adding any of these.
 
-[Back to the full list](../README.md#the-list)
+[Back to the full list](../LIST.md)
 
 ## Load is balanced
 
