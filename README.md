@@ -2,12 +2,12 @@
 
 **Everything to sort out before real users arrive.**
 
-81 things to look at before and after you launch an app, in plain language. Each one says why it matters, how to try it yourself, and what to ask your AI coding tool. It works for any stack, whether you vibe coded the app or wrote it by hand.
+83 things to look at before and after you launch an app, in plain language. Each one says why it matters, how to try it yourself, and what to ask your AI coding tool. It works for any stack, whether you vibe coded the app or wrote it by hand.
 
 ## How to use it
 
-1. Copy [the list](#the-list) into an issue in your own repository, so you can tick items off.
-2. Start with **Before you ship** (50 items). Leave **As you grow** (31 items) until you need it.
+1. Start with [the basics](#the-basics). For more, move on to [the full list](#the-list): **Before you ship** (52 items), then **As you grow** (31 items) when you need it.
+2. Copy either one into an issue in your own repository, so you can tick items off.
 3. Open an item, try it on your app, and paste its prompt into your AI tool if it needs work.
 4. Skip what doesn't apply. An app with no accounts has no password reset.
 
@@ -23,6 +23,25 @@ Read this project. Using the list at https://github.com/rahujeyarose/shiplist, t
 - AI tools can be wrong or say something is done when it isn't. Read the changes and try them.
 - Test only apps you own or have permission to test.
 - If your app handles money, health or children's data, get a qualified person to review it. Legal and privacy duties are not covered here.
+
+## The basics
+
+Twelve things for any basic AI app. The last two matter only if your app calls an AI model.
+
+| # | Basic | Pass when | How |
+|---|---|---|---|
+| 1 | **Secrets stay private** | No keys in the frontend, public files or git history | [1](topics/01-secrets.md#api-keys-are-out-of-the-frontend "API keys are out of the frontend") [2](topics/01-secrets.md#environment-variables-are-not-exposed "Environment variables are not exposed") [3](topics/01-secrets.md#no-files-are-exposed "No files are exposed") [4](topics/01-secrets.md#git-history-holds-no-secrets "Git history holds no secrets") |
+| 2 | **Sign-in is solid** | The server enforces sign-in, roles and admin pages. If you store passwords, they are hashed and reset links expire in 30 minutes | [1](topics/02-sign-in-and-access.md#authentication-and-authorisation-are-enforced "Authentication and authorisation are enforced") [2](topics/02-sign-in-and-access.md#roles-are-enforced-on-the-server "Roles are enforced on the server") [3](topics/02-sign-in-and-access.md#admin-routes-are-protected "Admin routes are protected") [4](topics/02-sign-in-and-access.md#passwords-are-hashed-and-salted "Passwords are hashed and salted") [5](topics/02-sign-in-and-access.md#password-reset-links-expire-in-30-minutes "Password reset links expire in 30 minutes") |
+| 3 | **Users see only their own data** | User B cannot open user A's records | [1](topics/02-sign-in-and-access.md#users-can-only-reach-their-own-data "Users can only reach their own data") |
+| 4 | **The database is locked** | It cannot be read with only public access | [1](topics/05-data.md#the-database-is-locked-down "The database is locked down") |
+| 5 | **Input can't attack you** | Forms are validated, and SQL injection and XSS are blocked | [1](topics/03-input-and-attacks.md#input-is-validated-and-sanitised "Input is validated and sanitised") [2](topics/03-input-and-attacks.md#sql-injection-is-closed "SQL injection is closed") [3](topics/03-input-and-attacks.md#cross-site-scripting-is-blocked "Cross-site scripting is blocked") |
+| 6 | **Requests are limited** | Repeated attempts are slowed or refused | [1](topics/04-web-security.md#requests-are-rate-limited "Requests are rate limited") |
+| 7 | **Live settings are safe** | Debug is off, CORS is strict and security headers are set | [1](topics/07-seeing-whats-happening.md#debug-mode-is-off-in-production "Debug mode is off in production") [2](topics/04-web-security.md#cors-is-strict "CORS is strict") [3](topics/04-web-security.md#security-headers-are-set "Security headers are set") |
+| 8 | **Packages are clean** | No known vulnerabilities or unused packages | [1](topics/09-code-and-release.md#dependencies-are-updated-and-free-of-known-holes "Dependencies are updated and free of known holes") [2](topics/09-code-and-release.md#unused-packages-are-removed "Unused packages are removed") |
+| 9 | **Failures are visible** | Users get a clear message and you get a log | [1](topics/06-failures.md#no-error-goes-unhandled "No error goes unhandled") [2](topics/06-failures.md#failure-states-have-their-own-screens "Failure states have their own screens") [3](topics/07-seeing-whats-happening.md#logs-are-structured "Logs are structured") |
+| 10 | **You can undo a bad release** | You have tried rolling back once | [1](topics/09-code-and-release.md#you-can-roll-back-quickly "You can roll back quickly") |
+| 11 | **Prompt injection is contained** | Text from users or documents cannot make the AI reveal data or take actions the user is not allowed to | [1](topics/11-ai-features.md#prompt-injection-is-contained "Prompt injection is contained") |
+| 12 | **AI spending is capped** | There is a limit per user, and a hard budget with your provider where offered | [1](topics/11-ai-features.md#ai-spending-is-capped "AI spending is capped") |
 
 ## The list
 
@@ -104,6 +123,11 @@ Read this project. Using the list at https://github.com/rahujeyarose/shiplist, t
 - [ ] [It works on phones](topics/10-final-pass.md#it-works-on-phones)
 - [ ] [Character encoding is correct](topics/10-final-pass.md#character-encoding-is-correct)
 - [ ] [A full security audit is done](topics/10-final-pass.md#a-full-security-audit-is-done)
+
+**AI features**
+
+- [ ] [Prompt injection is contained](topics/11-ai-features.md#prompt-injection-is-contained)
+- [ ] [AI spending is capped](topics/11-ai-features.md#ai-spending-is-capped)
 
 ### As you grow
 
