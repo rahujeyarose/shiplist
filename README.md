@@ -51,6 +51,10 @@ Twelve things for any basic AI app. Each says what passing looks like and links 
     There is a limit per user, and a hard budget with your provider where offered.<br>
     How: [AI spending](topics/11-ai-features.md#ai-spending-is-capped)
 
+## Pages to have
+
+Most apps need a Privacy Policy, Terms of Use and a way to contact you. **[See which pages your app needs](PAGES.md)**.
+
 ## The full list
 
 **[89 items](LIST.md)** for going further: 58 before you ship and 31 as you grow. Each says why it matters, how to try it yourself and what to ask your AI tool.
