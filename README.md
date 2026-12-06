@@ -55,9 +55,13 @@ Twelve things for any basic AI app. Each says what passing looks like and links 
 
 Most apps need a Privacy Policy, Terms of Use and a way to contact you. **[See which pages your app needs](PAGES.md)**.
 
+## Mobile apps
+
+Shipping to an app store? Use [what's different for mobile](topics/13-mobile.md) along with the rest.
+
 ## The full list
 
-**[89 items](LIST.md)** for going further: 58 before you ship and 31 as you grow. Each says why it matters, how to try it yourself and what to ask your AI tool.
+**[98 items](LIST.md)** for going further: 67 before you ship and 31 as you grow. Each says why it matters, how to try it yourself and what to ask your AI tool.
 
 ## A word of caution
 

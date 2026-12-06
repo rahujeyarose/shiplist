@@ -65,7 +65,7 @@ LESSER (2 points each)
 22. No unused packages: Every dependency is used and genuine.
 23. Queries indexed: Main and busy queries are indexed.
 24. Logging and monitoring: Failures are logged and someone is alerted.
-25. Rollback ready: There is a tested way to return to the previous version.
+25. Rollback ready: There is a tested way to return to the previous version. For an installed mobile app, a tested staged rollout and a remote way to switch features off count instead.
 
 STATUS
 🟢 Green: fully passes, with evidence. Full points.

@@ -1,6 +1,6 @@
 # The full list
 
-89 items: **Before you ship** (58), then **As you grow** (31) when you need it. New here? Start with [the report](REPORT.md) or [the basics](README.md#the-basics).
+98 items: **Before you ship** (67), then **As you grow** (31) when you need it. New here? Start with [the report](REPORT.md) or [the basics](README.md#the-basics).
 
 - To tick items off, copy the list into an issue in your own repository.
 - Open an item, try it on your app, and paste its prompt into your AI tool if it needs work.
@@ -104,6 +104,18 @@ Read this project. Using the list at https://github.com/rahujeyarose/shiplist/bl
 
 - [ ] [There is an honest privacy notice](topics/12-privacy.md#there-is-an-honest-privacy-notice)
 - [ ] [People can have their data deleted](topics/12-privacy.md#people-can-have-their-data-deleted)
+
+**Mobile apps**
+
+- [ ] [Tokens are in secure device storage](topics/13-mobile.md#tokens-are-in-secure-device-storage)
+- [ ] [Only needed permissions are requested](topics/13-mobile.md#only-needed-permissions-are-requested)
+- [ ] [Deep links are treated as untrusted](topics/13-mobile.md#deep-links-are-treated-as-untrusted)
+- [ ] [Releases can be limited and switched off](topics/13-mobile.md#releases-can-be-limited-and-switched-off)
+- [ ] [Old app versions keep working](topics/13-mobile.md#old-app-versions-keep-working)
+- [ ] [Weak signal and offline are handled](topics/13-mobile.md#weak-signal-and-offline-are-handled)
+- [ ] [Crashes are reported and real devices tested](topics/13-mobile.md#crashes-are-reported-and-real-devices-tested)
+- [ ] [Signing keys are safe and backed up](topics/13-mobile.md#signing-keys-are-safe-and-backed-up)
+- [ ] [Store requirements are met](topics/13-mobile.md#store-requirements-are-met)
 
 ## As you grow
 

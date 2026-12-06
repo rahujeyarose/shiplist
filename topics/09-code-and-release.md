@@ -36,7 +36,7 @@ Find unused and duplicate dependencies and confirm each package name is the genu
 
 **Before you ship**
 
-**Why it matters:** The fastest fix for a bad release is the previous one.
+**Why it matters:** The fastest fix for a bad release is the previous one. Installed mobile apps cannot be rolled back, so see the Mobile apps page.
 
 **Try it:** Practise going back one version, and time it.
 
