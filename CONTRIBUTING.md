@@ -8,5 +8,5 @@ Each item has the same shape: a title, a stage, **Why it matters**, **Try it** a
 - Keep it to a few lines.
 - Keep it independent of any one product or company.
 - If you add or rename an item, update its link in [LIST.md](LIST.md).
-- After changing `scan.py`, run `python3 -m unittest discover -s tests`.
+- After changing `scan.py` or `compare.py`, run `python3 -m unittest discover -s tests`.
 - Never include real keys, personal data or instructions for attacking other people's systems.

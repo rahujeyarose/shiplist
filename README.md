@@ -10,6 +10,8 @@ Paste one prompt into your AI coding tool and get a score out of 100, with 25 to
 
 **[Run the report](REPORT.md)** · [See a sample report](SAMPLE-REPORT.md)
 
+Each Red or Black comes with a prompt to fix it, and you can compare a new report with an old one. In Claude Code, [install it as a skill](REPORT.md#easier-start-with-claude-code) and type `/shiplist`.
+
 Want real tests for leaked keys, exposed files, vulnerable packages, CORS and headers too? **[Run the scan](SCAN.md)**.
 
 ## The basics

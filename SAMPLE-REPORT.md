@@ -48,10 +48,29 @@ An invented example: an AI recipe app with accounts. It is not a real project. T
 
 ## Fix first
 
-1. **Own data only:** Compare the recipe's owner with the signed-in user before returning or changing it.
-2. **Rate limiting:** Limit requests per user and per address on the chat route.
-3. **Error handling:** Show Saved only after the server confirms, and offer a retry otherwise.
-4. **AI spending capped:** Cap requests per user per day and set a budget with the model provider.
+**1. Own data only:** anyone can open any recipe by its ID.
+
+```text
+Fix "Own data only". api/recipes/[id].ts returns any recipe by ID. Compare the recipe's owner with the signed-in user before returning or changing it. Done means a second user gets "not found" for the first user's recipe; add a test for that. Explain the change before making it.
+```
+
+**2. Rate limiting:** nothing limits the chat route.
+
+```text
+Fix "Rate limiting". Limit requests to api/chat.ts per user and per address. Done means requests over the limit are refused with status 429; add a test for that. Explain the change before making it.
+```
+
+**3. Error handling:** a failed save still says Saved.
+
+```text
+Fix "Error handling". Show Saved only after the server confirms the save, and offer a retry otherwise. Done means a forced server error shows the failure; add a test for that. Explain the change before making it.
+```
+
+**4. AI spending capped:** one user can run up any bill.
+
+```text
+Fix "AI spending capped". Cap AI requests per user per day on the server. Done means the next request after the cap is refused with a clear message; add a test for that. Tell me how to set a budget with the model provider, which I will do myself. Explain the change before making it.
+```
 
 ## Not verified
 

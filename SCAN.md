@@ -50,6 +50,8 @@ You get a table like this:
 
 Paste the table under the [report prompt](REPORT.md) so your AI tool uses real results for these six.
 
+Under the table, each Red or Black result gets a prompt you can paste into your AI tool to fix it. To see what changed between two runs, save both outputs and [compare them](REPORT.md#compare-two-reports).
+
 ## Know the limits
 
 - **Not tested is not a pass.** A missing tool or input is always shown that way.
