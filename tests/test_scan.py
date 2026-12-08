@@ -3,14 +3,17 @@
 Run:  python3 -m unittest discover -s tests
 """
 import contextlib
+import http.server
 import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -171,6 +174,174 @@ class Headers(unittest.TestCase):
     def test_only_web_addresses_are_requested(self):
         self.assertEqual(scan.scan_headers("file:///etc/hosts").status, "untested")
         self.assertEqual(scan.scan_headers(None).status, "untested")
+
+
+class Server(unittest.TestCase):
+    """A real web server on this machine. routes: path -> (status, headers, body)."""
+
+    def setUp(self):
+        test = self
+        self.routes, self.cors, self.seen = {}, None, []
+        self.shut_after = None  # answer 403 to everything after this many requests
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self):
+                test.seen.append((self.command, self.path))
+                status, headers, body = test.routes.get(self.path, test.routes.get("*", (404, {}, b"nope")))
+                headers = dict(headers)
+                if test.shut_after is not None and len(test.seen) > test.shut_after:
+                    status, headers, body = 403, {}, b""
+                if test.cors:
+                    headers.update(test.cors(self.command, self.headers.get("Origin")))
+                self.send_response(status)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_GET = do_OPTIONS = answer
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = "http://127.0.0.1:%d/" % self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.routes["/"] = (200, {}, b"<!doctype html><p>home")
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class ExposedFiles(Server):
+    def test_nothing_served_is_green(self):
+        self.assertEqual(scan.scan_exposed(self.url).status, "green")
+
+    def test_a_catch_all_page_is_not_a_leak(self):
+        self.routes["*"] = (200, {}, b"<!doctype html><script>a = 1\n</script>CREATE TABLE")
+        self.assertEqual(scan.scan_exposed(self.url).status, "green")
+
+    def test_each_kind_of_file_is_black_and_its_content_is_never_printed(self):
+        files = {"/.env": ("# keys\nexport API_KEY=%s\n" % SECRET).encode(),
+                 "/.git/config": b"[core]\n\tbare = false\n",
+                 "/backup.zip": b"PK\x03\x04rest",
+                 "/dump.sql": b"-- dump\nCREATE TABLE users (id int);",
+                 "/db.sqlite3": b"SQLite format 3\x00rest"}
+        for path, body in files.items():
+            self.routes = {"/": (200, {}, b"<p>home"), path: (200, {}, body)}
+            r = scan.scan_exposed(self.url)
+            self.assertEqual(r.status, "black", path)
+            self.assertIn(path, r.detail)
+            self.assertNotIn(SECRET, r.detail)
+
+    def test_an_app_in_a_folder_is_tested_there_and_at_the_top(self):
+        self.routes["/app/"] = (200, {}, b"<p>app")
+        self.routes["/app/.env"] = (200, {}, b"A=1\n")
+        self.assertIn("/app/.env", scan.scan_exposed(self.url + "app/").detail)
+        self.assertIn(("GET", "/.env"), self.seen)
+
+    def test_blocked_answers_are_not_a_pass(self):
+        self.routes["*"] = (429, {}, b"slow down")
+        self.assertEqual(scan.scan_exposed(self.url).status, "untested")
+        self.routes["*"] = (404, {}, b"")
+        self.routes["/.env"] = (500, {}, b"")
+        self.assertEqual(scan.scan_exposed(self.url).status, "orange")
+
+    def test_a_bot_challenge_is_not_a_pass(self):
+        self.routes["*"] = (403, {"x-vercel-mitigated": "challenge"}, b"")
+        self.assertEqual(scan.scan_exposed(self.url).status, "untested")
+        self.routes["*"] = (403, {"cf-mitigated": "challenge"}, b"")
+        self.assertEqual(scan.scan_exposed(self.url).status, "untested")
+
+    def test_a_site_that_starts_refusing_everything_is_not_a_pass(self):
+        self.shut_after = 3
+        r = scan.scan_exposed(self.url)
+        self.assertEqual(r.status, "untested")
+        self.assertIn("stopped", r.detail)
+
+    def test_no_site_is_not_a_pass(self):
+        self.assertEqual(scan.scan_exposed(None).status, "untested")
+        self.assertEqual(scan.scan_exposed("file:///etc/hosts").status, "untested")
+        self.routes["/"] = (500, {}, b"")
+        self.assertEqual(scan.scan_exposed(self.url).status, "untested")
+
+
+class Cors(Server):
+    def setUp(self):
+        super().setUp()
+        self.routes["/api"] = (200, {}, b"{}")
+        self.api = [self.url + "api"]
+
+    def policy(self, allow, credentials=False, methods=("GET", "OPTIONS")):
+        def headers(method, origin):
+            if method not in methods:
+                return {}
+            h = {"Access-Control-Allow-Origin": origin if allow == "echo" else allow}
+            if credentials:
+                h["Access-Control-Allow-Credentials"] = "true"
+            return h
+        self.cors = headers
+
+    def grade(self):
+        return scan.scan_cors(self.url, self.api).status
+
+    def test_a_stranger_kept_out_is_green(self):
+        self.assertEqual(self.grade(), "green")
+        self.policy("https://my-app.example")
+        self.assertEqual(self.grade(), "green")
+
+    def test_any_site_with_sign_in_cookies_is_red(self):
+        self.policy("echo", credentials=True)
+        self.assertEqual(self.grade(), "red")
+        self.policy("null", credentials=True)
+        self.assertEqual(self.grade(), "red")
+
+    def test_any_site_without_cookies_is_orange(self):
+        self.policy("*")
+        self.assertEqual(self.grade(), "orange")
+        self.policy("echo")
+        self.assertEqual(self.grade(), "orange")
+
+    def test_the_preflight_answer_counts_too(self):
+        self.routes["/api"] = (405, {}, b"")
+        self.assertEqual(self.grade(), "green")
+        self.policy("echo", credentials=True, methods=("OPTIONS",))
+        self.assertEqual(self.grade(), "red")
+
+    def test_a_missing_or_failing_address_is_not_a_pass(self):
+        self.api = [self.url + "wrong"]
+        self.assertEqual(self.grade(), "untested")
+
+    def test_a_bot_challenge_is_not_a_pass(self):
+        self.routes["/api"] = (403, {"x-vercel-mitigated": "challenge"}, b"")
+        r = scan.scan_cors(self.url, self.api)
+        self.assertEqual(r.status, "untested")
+        self.assertIn("bot protection", r.detail)
+
+    def test_one_untested_address_blocks_green(self):
+        self.api.append(self.url + "wrong")
+        self.assertEqual(self.grade(), "orange")
+
+    def test_without_an_api_address_only_a_real_hole_is_reported(self):
+        self.assertEqual(scan.scan_cors(self.url, None).status, "untested")
+        self.policy("*")
+        self.assertEqual(scan.scan_cors(self.url, None).status, "untested")
+        self.policy("echo", credentials=True)
+        self.assertEqual(scan.scan_cors(self.url, None).status, "red")
+        self.assertEqual(scan.scan_cors(None, None).status, "untested")
+
+
+class Order(Server):
+    def test_file_probing_runs_last_and_the_table_stays_in_number_order(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            scan.main([str(pathlib.Path(__file__).parent), "--url", self.url, "--api", self.url])
+        first_probe = self.seen.index(("GET", "/.env"))
+        self.assertNotIn(("OPTIONS", "/"), self.seen[first_probe:])
+        rows = [int(n) for n in re.findall(r"(?m)^\| (\d+) \|", out.getvalue())]
+        self.assertEqual(rows, sorted(rows))
 
 
 class Whole(Case):

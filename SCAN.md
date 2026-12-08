@@ -1,12 +1,14 @@
 # Run the scan
 
-The [report](REPORT.md) is an AI reading your code. This script runs real tools for four of its touch-points.
+The [report](REPORT.md) is an AI reading your code. This script runs real tests for six of its touch-points.
 
 | # | Touch-point | How it is tested |
 |---|---|---|
 | 1 | API keys hidden | [Gitleaks](https://github.com/gitleaks/gitleaks) on your built app |
 | 8 | Git history clean | Gitleaks on your whole git history |
+| 9 | No exposed files | Asks your live site for `.env`, `.git`, backup and database files |
 | 15 | Dependencies updated | `npm audit`, [pip-audit](https://github.com/pypa/pip-audit) or [OSV-Scanner](https://github.com/google/osv-scanner) |
+| 18 | CORS strict | Calls your API as a website it has never heard of |
 | 21 | Security headers | One request to your live address |
 
 ## Set up
@@ -27,11 +29,13 @@ git clone https://github.com/rahujeyarose/shiplist
 
 ## Run
 
-Replace the project folder, address and build folder with your own:
+Replace the project folder, addresses and build folder with your own:
 
 ```bash
-python3 shiplist/scan.py my-app --url https://your-app.com --build my-app/dist
+python3 shiplist/scan.py my-app --url https://your-app.com --build my-app/dist --api https://your-app.com/api/me
 ```
+
+For `--api`, pick an address that returns a signed-in user's data. Repeat `--api` to test more than one.
 
 You get a table like this:
 
@@ -39,10 +43,12 @@ You get a table like this:
 |---|---|---|---|
 | 1 | API keys hidden | ⚫ Black | Possible secrets: bundle.js:1. Revoke real ones first |
 | 8 | Git history clean | 🟢 Green | No known key formats found |
+| 9 | No exposed files | ⚫ Black | Anyone can download: /.env. Remove them and change any keys inside |
 | 15 | Dependencies updated | 🔴 Red | npm: 1 high or critical |
+| 18 | CORS strict | 🟠 Orange | /api/me: any website may read it. Fine only for public data with no sign-in |
 | 21 | Security headers | ⚪ Not tested | Add --url with your live address |
 
-Paste the table under the [report prompt](REPORT.md) so your AI tool uses real results for these four.
+Paste the table under the [report prompt](REPORT.md) so your AI tool uses real results for these six.
 
 ## Know the limits
 
@@ -51,6 +57,9 @@ Paste the table under the [report prompt](REPORT.md) so your AI tool uses real r
 - Package lists are read from the project's top folder. Run it again inside other folders that have their own.
 - In `requirements.txt`, every line needs an exact version.
 - Headers are tested for presence, not strength.
+- Only a fixed set of common file names is asked for. A private file with another name will not be found.
+- Without `--api`, CORS is reported only if your home page shows a serious hole.
+- **Your host may block you for a while.** Asking for files like `.env` looks like an attack, so some hosts then show your connection a bot challenge. The scan marks what it could not test as Not tested. Browsers on your connection may see a check page until it lifts.
 - The package tools send your dependency names and versions to their vulnerability services.
 - It changes nothing in your project and never prints a secret value.
 - Use it only on projects and sites you own or have permission to test.

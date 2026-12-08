@@ -10,7 +10,7 @@ Paste one prompt into your AI coding tool and get a score out of 100, with 25 to
 
 **[Run the report](REPORT.md)** · [See a sample report](SAMPLE-REPORT.md)
 
-Want real tests for leaked keys, headers and vulnerable packages too? **[Run the scan](SCAN.md)**.
+Want real tests for leaked keys, exposed files, vulnerable packages, CORS and headers too? **[Run the scan](SCAN.md)**.
 
 ## The basics
 

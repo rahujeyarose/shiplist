@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""shiplist scan: real tests for leaked keys, security headers and vulnerable packages.
+"""shiplist scan: real tests for leaked keys, exposed files, vulnerable packages, CORS and security headers.
 
-    python3 scan.py PATH_TO_PROJECT --url https://your-app.com --build PATH_TO_BUILD_FOLDER
+    python3 scan.py PATH_TO_PROJECT --url https://your-app.com --build PATH_TO_BUILD_FOLDER \\
+        --api https://your-app.com/api/items
 
 Use it only on projects and sites you own or have permission to test.
 It changes nothing in your project and never prints a secret value.
 """
 import argparse
 import collections
+import http.client
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 LEAKS_FOUND = 10  # asked of gitleaks, so that finding a leak differs from the tool failing
@@ -145,6 +149,138 @@ def scan_dependencies(project):
     return Result(number, name, status, ". ".join(detail for _, detail in parts))
 
 
+# ---- asking the live site
+
+def fetch(url, headers=None, method="GET"):
+    """One request. Returns (status, headers, start of body, final address); status is None if unreachable."""
+    request = urllib.request.Request(url, method=method, headers=dict({"User-Agent": "shiplist-scan"}, **(headers or {})))
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return response.status, response.headers, response.read(4096), response.geturl()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, b"", url
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+        return None, {}, b"", str(getattr(e, "reason", None) or type(e).__name__)
+
+
+def is_web(url):
+    return bool(url) and url.lower().startswith(("https://", "http://"))
+
+
+def challenged(headers):
+    """True when the host's bot protection answered instead of the app."""
+    return any(k.lower() in ("x-vercel-mitigated", "cf-mitigated") for k in headers.keys())
+
+
+# ---- exposed files
+
+def looks_like_env(body):
+    return not body.lstrip().startswith(b"<") and re.search(rb"(?m)^(export )?[A-Za-z_][A-Za-z0-9_]*=", body)
+
+
+def looks_like_sql(body):
+    return not body.lstrip().startswith(b"<") and re.search(rb"CREATE TABLE|INSERT INTO|database dump|MySQL dump", body)
+
+
+# address -> how to tell the real file from a "page not found" page that answers 200
+PRIVATE_FILES = (
+    (".env", looks_like_env), (".env.local", looks_like_env), (".env.production", looks_like_env),
+    (".git/config", lambda b: b.lstrip().startswith(b"[core]")),
+    (".git/HEAD", lambda b: b.startswith(b"ref: refs/")),
+    ("backup.zip", lambda b: b.startswith(b"PK\x03\x04")),
+    ("backup.tar.gz", lambda b: b.startswith(b"\x1f\x8b")),
+    ("backup.sql", looks_like_sql), ("dump.sql", looks_like_sql), ("database.sql", looks_like_sql),
+    ("db.sqlite3", lambda b: b.startswith(b"SQLite format 3\x00")),
+    ("database.sqlite", lambda b: b.startswith(b"SQLite format 3\x00")),
+)
+
+
+def scan_exposed(url):
+    number, name = 9, "No exposed files"
+    if not is_web(url):
+        return Result(number, name, "untested", "Add --url with your live address")
+    status, _, _, final = fetch(url)
+    if status is None or status >= 400:
+        return Result(number, name, "untested", "Could not load the site (%s)" % (status or final))
+    # the top of the site, and the folder the app lives in
+    parts = urllib.parse.urlsplit(final)
+    folder = parts.path if "." in parts.path.rsplit("/", 1)[-1] else parts.path.rstrip("/") + "/"
+    folder = folder.rsplit("/", 1)[0] + "/"
+    top = "%s://%s" % (parts.scheme, parts.netloc)
+    found, unanswered, asked = [], 0, 0
+    for where in sorted({"/", folder}):
+        for path, is_it in PRIVATE_FILES:
+            status, headers, body, _ = fetch(top + where + path)
+            asked += 1
+            if status == 200 and is_it(body):
+                found.append(where + path)
+            elif status is None or status == 429 or status >= 500 or challenged(headers):
+                unanswered += 1
+    if found:
+        more = " and %d more" % (len(found) - 4) if len(found) > 4 else ""
+        return Result(number, name, "black",
+                      "Anyone can download: %s%s. Remove them and change any keys inside" % (", ".join(found[:4]), more))
+    # a site that now refuses its own home page was refusing us, not saying the files are absent
+    after = fetch(final)[0]
+    if after is None or after >= 400:
+        return Result(number, name, "untested", "The site stopped answering during the test. Try again later")
+    if unanswered == asked:
+        return Result(number, name, "untested", "The site did not answer these requests")
+    if unanswered:
+        return Result(number, name, "orange", "%d of %d addresses could not be tested" % (unanswered, asked))
+    return Result(number, name, "green", "None of %d common addresses served a private file" % asked)
+
+
+# ---- CORS
+
+STRANGER = "https://shiplist-scan.invalid"  # a website that no app should know
+
+
+def cors_answer(url):
+    """What one address tells a stranger's page. Returns (status, detail)."""
+    worst, readable = ("green", "an unknown website is not let in"), False
+    for method, origin in (("GET", STRANGER), ("OPTIONS", STRANGER), ("GET", "null")):
+        headers = {"Origin": origin}
+        if method == "OPTIONS":
+            headers["Access-Control-Request-Method"] = "POST"
+            headers["Access-Control-Request-Headers"] = "authorization, content-type"
+        status, got, _, final = fetch(url, headers, method)
+        if status is None:
+            return "untested", "could not be reached (%s)" % final
+        if challenged(got):
+            return "untested", "the host's bot protection answered, not your app. Try again later"
+        got = {k.lower(): v.strip() for k, v in got.items()}
+        allowed = got.get("access-control-allow-origin")
+        # 401, 403 and 405 are real answers; a missing page or a failing server says nothing
+        if method == "GET" and (status < 300 or status in (401, 403, 405) or allowed):
+            readable = True
+        if allowed not in (origin, "*"):
+            continue
+        if allowed == origin and got.get("access-control-allow-credentials", "").lower() == "true":
+            return "red", "any website can call it with your visitor's sign-in cookies"
+        worst = ("orange", "any website may read it. Fine only for public data with no sign-in")
+    if worst[0] == "green" and not readable:
+        return "untested", "gave no usable answer. Is the address right?"
+    return worst
+
+
+def scan_cors(url, apis):
+    number, name = 18, "CORS strict"
+    hint = "Add --api with an address of your API"
+    targets = [a for a in (apis or [url]) if is_web(a)]
+    if not targets:
+        return Result(number, name, "untested", hint)
+    answers = [(urllib.parse.urlsplit(t).path or "/",) + cors_answer(t) for t in targets]
+    if not apis and answers[0][1] != "red":
+        # a home page keeping strangers out, or letting them read it, says little about the API
+        return Result(number, name, "untested", hint)
+    tested = [status for _, status, _ in answers if status != "untested"]
+    status = max(tested, key=WORST.index) if tested else "untested"
+    if status == "green" and len(tested) < len(answers):
+        status = "orange"
+    return Result(number, name, status, ". ".join("%s: %s" % (path, detail) for path, _, detail in answers))
+
+
 # ---- security headers
 
 def grade_headers(url, headers):
@@ -180,14 +316,18 @@ def scan_headers(url):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="shiplist scan. Only test what you own or may test.")
     parser.add_argument("project", nargs="?", default=".", help="project folder (default: this one)")
-    parser.add_argument("--url", help="live address, for the security headers")
+    parser.add_argument("--url", help="live address, for exposed files and security headers")
+    parser.add_argument("--api", action="append", help="address of your API, for CORS (repeat for more)")
     parser.add_argument("--build", help="folder holding the built app that visitors download")
     args = parser.parse_args(argv)
     if not os.path.isdir(args.project):
         parser.error("no such folder: " + args.project)
 
-    results = [scan_build(args.build), scan_history(args.project),
-               scan_dependencies(args.project), scan_headers(args.url)]
+    results = [scan_build(args.build), scan_history(args.project), scan_dependencies(args.project),
+               scan_headers(args.url), scan_cors(args.url, args.api)]
+    # last, because asking for private files can get this address blocked by the host
+    results.append(scan_exposed(args.url))
+    results.sort(key=lambda r: r.number)
 
     print("## shiplist scan\n")
     print("| # | Touch-point | Status | What was found |\n|---|---|---|---|")
