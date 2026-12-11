@@ -12,6 +12,8 @@ To get an overview, paste this into your AI tool from inside your project:
 Read this project. Using the list at https://github.com/rahujeyarose/shiplist/blob/main/LIST.md, tell me for each "Before you ship" item whether it is done, missing or not applicable. Cite the file that shows it. If you can't verify something, say so. Don't change any code yet.
 ```
 
+Optional: the [UI, UX and accessibility check](UI.md) tests how your app feels to use.
+
 ## Before you ship
 
 **Secrets**

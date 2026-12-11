@@ -24,6 +24,8 @@ git -C ~/.claude/skills/shiplist pull
 
 Keep the scorecard private: it lists your app's weak spots.
 
+For how your app looks and feels to use, there is also an optional [UI, UX and accessibility check](UI.md).
+
 ## What the colours mean
 
 | Status | Meaning | Points |

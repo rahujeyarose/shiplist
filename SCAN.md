@@ -68,4 +68,6 @@ Under the table, each Red or Black result gets a prompt you can paste into your 
 
 The script exits with `1` if anything is Red or Black, `2` if nothing could be tested, and `0` otherwise. So `0` can still include Orange or Not tested items.
 
+The scan does not look at the screen. For that, run the [UI, UX and accessibility check](UI.md).
+
 [Back to shiplist](README.md)

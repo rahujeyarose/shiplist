@@ -48,6 +48,26 @@ Dated 11 December 2026. It is written by hand and does not update itself. Most i
 | 24 | Logging and monitoring | 🔴 Red | 0/2 | No uptime check or alert was found |
 | 25 | Rollback ready | 🟠 Orange | 1/2 | Earlier versions are kept, but rolling back has not been tried |
 
+## UI, UX and accessibility
+
+The optional [UI check](UI.md), run on 11 December 2026 in Chrome. 13 of 13 passed. It does not change the score.
+
+| # | Check | Result |
+|---|---|---|
+| U1 | No outline left behind | 🟢 Green |
+| U2 | Keyboard focus is visible | 🟢 Green |
+| U3 | Keyboard reaches everything | 🟢 Green |
+| U4 | Controls have names | 🟢 Green |
+| U5 | Images have alt text | 🟢 Green |
+| U6 | Text is readable | 🟢 Green |
+| U7 | Page basics | 🟢 Green |
+| U8 | Zoom is allowed | 🟢 Green |
+| U9 | Fits a phone | 🟢 Green |
+| U10 | Tap targets are big enough | 🟢 Green |
+| U11 | Reduced motion is respected | 🟢 Green |
+| U12 | Loads without errors | 🟢 Green |
+| U13 | In-page links work | 🟢 Green |
+
 An AI tool can miss things or be wrong. A high score is not proof that a site is secure.
 
 [Back to shiplist](README.md)

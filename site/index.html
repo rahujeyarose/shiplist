@@ -45,7 +45,7 @@ h1{max-width:15em;font-size:clamp(36px,7vw,72px);line-height:1.07;letter-spacing
 .go svg{width:18px;height:18px;flex:none}
 .go:hover{transform:scale(1.04)}
 .go:active{transform:scale(.97)}
-a:focus-visible,button:focus-visible,summary:focus-visible,.report:focus-visible{outline:3px solid #0a84ff;outline-offset:3px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #0a84ff;outline-offset:3px}
 button{z-index:3;position:fixed;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--ink);cursor:pointer}
 button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 button svg{width:22px;height:22px}
@@ -66,9 +66,10 @@ button[aria-pressed=true] .moon{display:none}
 .who a{color:var(--ink);text-underline-offset:4px;white-space:nowrap}
 .sample:hover{transform:scale(1.03);background:color-mix(in srgb,var(--ink) 5%,transparent)}
 .sample:active{transform:scale(.98)}
-.report{z-index:2;display:none;position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);padding:72px 24px 96px;outline-offset:-4px}
+.report{z-index:2;display:none;position:fixed;inset:0;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);padding:72px 24px 96px;outline:none}
+.report::before{content:"";position:fixed;z-index:1;top:0;left:0;right:0;height:68px;background:var(--bg)}
 .report:target{display:block;animation:fade .4s both}
-.close{position:fixed;top:16px;left:16px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--ink);font-size:18px;text-decoration:none}
+.close{position:fixed;z-index:2;top:16px;left:16px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:var(--ink);font-size:18px;text-decoration:none}
 .close:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .green{--tone:#30d158}.orange{--tone:#ff9f0a}.red{--tone:#ff453a}.black{--tone:#000}.na{--tone:color-mix(in srgb,var(--ink) 16%,transparent)}
 .split{margin-top:36px}
@@ -93,8 +94,8 @@ rect.track{fill:color-mix(in srgb,var(--ink) 8%,transparent)}
 details{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent);text-align:left}
 summary{padding:16px 0;font-weight:600;cursor:pointer}
 details p{color:var(--soft);font-size:15px;line-height:1.55}
-details a{display:inline-block;margin:10px 0 18px;color:var(--ink);font-size:14px}
-.own{color:var(--ink);font-weight:600}
+details a{display:inline-block;margin:6px 0 14px;padding:4px 0;color:var(--ink);font-size:14px}
+.own{display:inline-block;padding:4px 0;color:var(--ink);font-weight:600}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .corner{position:fixed;z-index:1;top:max(16px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--ink);transition:transform .2s}
 .corner svg{width:30px;height:30px}
@@ -218,6 +219,8 @@ h3{margin-top:56px;color:var(--soft);font-size:12px;font-weight:600;letter-spaci
 <li data-status="red"><span class="what"><b>Logging and monitoring</b><small>No uptime check or alert was found</small></span><span class="mark">Red</span></li>
 <li data-status="orange"><span class="what"><b>Rollback ready</b><small>Earlier versions are kept, but rolling back has not been tried</small></span><span class="mark">Orange</span></li>
 </ol>
+<h3>UI, UX and accessibility</h3>
+<p class="small">13 of 13 passed in the optional <a class="own" href="https://github.com/rahujeyarose/shiplist/blob/main/UI.md" target="_blank" rel="noopener">browser check<span class="sr"> (opens in a new tab)</span></a>. It does not change the score.</p>
 <h3>How to fix what you find</h3>
 <ol class="steps">
 <li><b>Run shiplist</b><span>Paste the prompt into your AI coding tool.</span></li>
@@ -426,13 +429,24 @@ toggle.addEventListener("click", () => {
 });
 // the scorecard and the credits are full pages laid over this one, named by the address
 const views = [...document.querySelectorAll(".report")];
-let shown = null;
+let shown = null, byKey = false;
+// a click made with Enter or Space has no mouse clicks counted
+addEventListener("click", (e) => {
+  if (e.target.closest('a[href^="#"]:not(.close)')) byKey = e.detail === 0;
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "Tab") byKey = true;
+});
 function openOrClose() {
   const view = views.find((v) => "#" + v.id === location.hash) || null;
   [...document.body.children].forEach((el) => {
     if (el !== toggle && el.tagName !== "SCRIPT") el.inert = view !== null && el !== view;
   });
-  if (shown && !view) document.querySelector(`[href="#${shown.id}"]`).focus({ preventScroll: true });
+  // focus goes back to the opener for someone using the keyboard; after a mouse it would only leave an outline behind
+  if (shown && !view) {
+    if (byKey) document.querySelector(`[href="#${shown.id}"]`).focus({ preventScroll: true });
+    else document.activeElement.blur();
+  }
   shown = view;
   if (!view) return;
   hide();

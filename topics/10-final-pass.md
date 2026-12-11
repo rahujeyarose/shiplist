@@ -18,6 +18,8 @@ Last things to look at before you tell the world.
 Fix layouts that overflow, targets too small to tap and inputs hidden by the keyboard, at widths from 320px up.
 ```
 
+The [UI check](../UI.md) tests much of this for you.
+
 ## People with disabilities can use it
 
 **Before you ship**
@@ -31,6 +33,8 @@ Fix layouts that overflow, targets too small to tap and inputs hidden by the key
 ```text
 Audit accessibility against WCAG 2.2 AA: keyboard use and visible focus, labels on every control, text contrast, alt text, and zoom to 200%. List what an automated tool cannot judge.
 ```
+
+The [UI check](../UI.md) tests much of this for you.
 
 ## Character encoding is correct
 

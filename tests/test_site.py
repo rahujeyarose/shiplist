@@ -265,6 +265,9 @@ class Page(unittest.TestCase):
             self.assertNotRegex(words, r"(?i)\breport\b|\b(two|saved|sample|your) reports\b", name)
             self.assertNotIn("#compare-two-reports", text)
 
+    def test_scrolled_text_passes_under_a_solid_top_strip(self):
+        self.assertIn('.report::before{content:"";position:fixed;z-index:1;top:0;left:0;right:0;height:68px;background:var(--bg)}', self.page)
+
 
 if __name__ == "__main__":
     unittest.main()
