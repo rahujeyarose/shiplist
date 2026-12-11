@@ -1,6 +1,6 @@
-# Sample report
+# Sample scorecard
 
-An invented example: an AI recipe app with accounts. It is not a real project. To get your own, [run the report](REPORT.md).
+An invented example: an AI recipe app with accounts. It is not a real project. To get your own, [get your scorecard](REPORT.md).
 
 **Score 77/100, based on 23 of 25 items. Do not launch.**
 

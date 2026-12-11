@@ -1,6 +1,6 @@
 # Run the scan
 
-The [report](REPORT.md) is an AI reading your code. This script runs real tests for six of its touch-points.
+The [scorecard](REPORT.md) is an AI reading your code. This script runs real tests for six of its touch-points.
 
 | # | Touch-point | How it is tested |
 |---|---|---|
@@ -48,9 +48,9 @@ You get a table like this:
 | 18 | CORS strict | 🟠 Orange | /api/me: any website may read it. Fine only for public data with no sign-in |
 | 21 | Security headers | ⚪ Not tested | Add --url with your live address |
 
-Paste the table under the [report prompt](REPORT.md) so your AI tool uses real results for these six.
+Paste the table under the [scorecard prompt](REPORT.md) so your AI tool uses real results for these six.
 
-Under the table, each Red or Black result gets a prompt you can paste into your AI tool to fix it. To see what changed between two runs, save both outputs and [compare them](REPORT.md#compare-two-reports).
+Under the table, each Red or Black result gets a prompt you can paste into your AI tool to fix it. To see what changed between two runs, save both outputs and [compare them](REPORT.md#compare-two-scorecards).
 
 ## Know the limits
 

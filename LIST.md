@@ -1,6 +1,6 @@
 # The full list
 
-98 items: **Before you ship** (67), then **As you grow** (31) when you need it. New here? Start with [the report](REPORT.md) or [the basics](README.md#the-basics).
+98 items: **Before you ship** (67), then **As you grow** (31) when you need it. New here? Start with [your scorecard](REPORT.md) or [the basics](README.md#the-basics).
 
 - To tick items off, copy the list into an issue in your own repository.
 - Open an item, try it on your app, and paste its prompt into your AI tool if it needs work.

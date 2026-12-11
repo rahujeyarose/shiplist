@@ -1,6 +1,6 @@
-# Your app report
+# Your app scorecard
 
-Get a scored, colour-coded report on 25 touch-points for your app. See a [sample report](SAMPLE-REPORT.md) first.
+Get a scored, colour-coded scorecard on 25 touch-points for your app. See a [sample scorecard](SAMPLE-REPORT.md) first.
 
 ## Easier start with Claude Code
 
@@ -22,7 +22,7 @@ git -C ~/.claude/skills/shiplist pull
 2. Copy the whole prompt below with the copy button, and paste it in.
 3. Paste its fix prompts one at a time, Black items first, then run it again.
 
-Keep the report private: it lists your app's weak spots.
+Keep the scorecard private: it lists your app's weak spots.
 
 ## What the colours mean
 
@@ -39,7 +39,7 @@ Critical items are worth 6 points, important ones 3 and lesser ones 2, for 100 i
 ## The prompt
 
 ```text
-Review this project against the 25 touch-points below and give me a report.
+Review this project against the 25 touch-points below and give me a scorecard.
 
 RULES
 - Only read. Do not change, create or delete anything, and do not attack or load test any live system.
@@ -98,7 +98,7 @@ VERDICT (use the first that fits)
 - Any Orange: Confirm the orange items first.
 - Otherwise: Ready on these 25.
 
-REPORT
+SCORECARD
 1. One line: score, "based on N of 25 items", verdict, and the count of each status.
 2. Three tables, headed Critical, Important and Lesser, with the columns:
    # | Touch-point | Status | Score | Evidence
@@ -107,12 +107,12 @@ REPORT
 4. "Not verified": what you could not look at, such as hosting settings or the live database.
 ```
 
-## Compare two reports
+## Compare two scorecards
 
-Save each report as a text file. Then see what improved and what slipped:
+Save each scorecard as a text file. Then see what improved and what slipped:
 
 ```bash
-python3 ~/.claude/skills/shiplist/compare.py report-before.md report-after.md
+python3 ~/.claude/skills/shiplist/compare.py scorecard-before.md scorecard-after.md
 ```
 
 If you cloned shiplist somewhere else, use that folder. It also compares two saved scan results. The score it shows is worked out from the colours.

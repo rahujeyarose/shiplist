@@ -254,6 +254,13 @@ class Page(unittest.TestCase):
         for words in ("© 2026 rahujeyarose", "SIL Open Font License", "Gitleaks", "OSV-Scanner", "pip-audit", "GitHub, Inc."):
             self.assertIn(words, credits)
 
+    def test_the_linked_pages_say_scorecard_too(self):
+        for name in ("README.md", "REPORT.md", "SAMPLE-REPORT.md", "SCAN.md", "LIST.md", "SCORECARD.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            words = re.sub(r"\]\([^)]*\)", "]", text)  # file names keep theirs
+            self.assertNotRegex(words, r"(?i)\breport\b|\b(two|saved|sample|your) reports\b", name)
+            self.assertNotIn("#compare-two-reports", text)
+
 
 if __name__ == "__main__":
     unittest.main()
