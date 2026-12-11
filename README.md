@@ -9,11 +9,13 @@
 
 Vibe coded or written by hand, [get its scorecard](REPORT.md) before you go live. Plain language, any stack.
 
+Website: [shiplist.si](https://shiplist.si)
+
 ## Get your shiplist score
 
 Paste one prompt into your AI coding tool and get a score out of 100, with 25 touch-points marked 🟢 Green, 🟠 Orange, 🔴 Red or ⚫ Black.
 
-**[Get your scorecard](REPORT.md)** · [See a sample scorecard](SAMPLE-REPORT.md) · [See the one for shiplist.si](https://shiplist.si/#scorecard)
+**[Get your scorecard](REPORT.md)** · [shiplist's own scorecard, 88/100](SCORECARD.md) · [An example for an app with accounts](SAMPLE-REPORT.md)
 
 Each Red or Black comes with a prompt to fix it, and you can compare a new scorecard with an old one. In Claude Code, [install it as a skill](REPORT.md#easier-start-with-claude-code) and type `/shiplist`.
 
@@ -82,6 +84,14 @@ Shipping to an app store? Use [what's different for mobile](topics/13-mobile.md)
 ## Contributing
 
 Suggestions and corrections are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+© 2026 rahujeyarose.
+
+- The wordmark is drawn from Inter, under the SIL Open Font License.
+- Real tests run with Gitleaks, OSV-Scanner and pip-audit.
+- The GitHub mark on the website belongs to GitHub, Inc.
 
 ## Licence
 

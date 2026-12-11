@@ -1,0 +1,53 @@
+# Shiplist score for shiplist.si
+
+shiplist run on its own website, as a sample. [See it on the site](https://shiplist.si/#scorecard), or [get your own scorecard](REPORT.md).
+
+**Score 88/100, based on 10 of 25 items. Fix before launch.**
+
+🟢 Green 7 · 🟠 Orange 2 · 🔴 Red 1 · ⚫ Black 0 · ⚪ N/A 15
+
+Dated 11 December 2026. It is written by hand and does not update itself. Most items don't apply: the site is a single static page with no sign-in, database, forms, packages or AI.
+
+## Critical
+
+| # | Touch-point | Status | Score | Evidence |
+|---|---|---|---|---|
+| 1 | API keys hidden | 🟢 Green | 6/6 | Gitleaks found no key formats in the published folder |
+| 2 | Environment variables safe | 🟢 Green | 6/6 | No tracked `.env` files; the host holds no environment variables |
+| 3 | Sign-in and roles | ⚪ N/A | – | No sign-in |
+| 4 | Admin routes protected | ⚪ N/A | – | No admin routes |
+| 5 | Own data only | ⚪ N/A | – | No user records |
+| 6 | SQL and query injection | ⚪ N/A | – | No queries |
+| 7 | Database secured | ⚪ N/A | – | No database |
+| 8 | Git history clean | 🟢 Green | 6/6 | Gitleaks on the full history |
+| 9 | No exposed files | 🟢 Green | 6/6 | Only the site folder is published; the scan's file test was blocked |
+| 10 | Passwords hashed | ⚪ N/A | – | No passwords |
+
+## Important
+
+| # | Touch-point | Status | Score | Evidence |
+|---|---|---|---|---|
+| 11 | XSS blocked | ⚪ N/A | – | No user content |
+| 12 | Input sanitised | ⚪ N/A | – | No forms or uploads |
+| 13 | Rate limiting | ⚪ N/A | – | No sign-in or costly endpoints |
+| 14 | Debug mode off | 🟢 Green | 3/3 | Static files only; a missing page showed no stack trace |
+| 15 | Dependencies updated | ⚪ N/A | – | No packages |
+| 16 | Error handling | 🟠 Orange | 1.5/3 | Without JavaScript the moon button does nothing |
+| 17 | Reset links expire | ⚪ N/A | – | No reset links |
+| 18 | CORS strict | 🟢 Green | 3/3 | Public, read-only, with no sign-in or cookies |
+| 19 | Prompt injection contained | ⚪ N/A | – | No AI |
+| 20 | AI spending capped | ⚪ N/A | – | No AI |
+
+## Lesser
+
+| # | Touch-point | Status | Score | Evidence |
+|---|---|---|---|---|
+| 21 | Security headers | 🟢 Green | 2/2 | Present on the live site |
+| 22 | No unused packages | ⚪ N/A | – | No packages |
+| 23 | Queries indexed | ⚪ N/A | – | No database |
+| 24 | Logging and monitoring | 🔴 Red | 0/2 | No uptime check or alert was found |
+| 25 | Rollback ready | 🟠 Orange | 1/2 | Earlier versions are kept, but rolling back has not been tried |
+
+An AI tool can miss things or be wrong. A high score is not proof that a site is secure.
+
+[Back to shiplist](README.md)

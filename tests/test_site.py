@@ -238,7 +238,21 @@ class Page(unittest.TestCase):
         words = re.sub(r"\]\([^)]*\)", "]", self.readme)  # file names keep theirs
         self.assertNotRegex(words, r"(?i)\breport\b")
         self.assertIn("## Get your shiplist score", self.readme)
-        self.assertIn("(https://shiplist.si/#scorecard)", self.readme)
+        self.assertIn("(SCORECARD.md)", self.readme)
+        self.assertIn("(https://shiplist.si)", self.readme)
+
+    def test_the_scorecard_file_matches_the_one_on_the_site(self):
+        text = (ROOT / "SCORECARD.md").read_text(encoding="utf-8")
+        site = re.findall(r'<li data-status="(\w+)"><span class="what"><b>([^<]+)</b>', self.page)
+        rows = re.findall(r"(?m)^\| \d+ \| ([^|]+?) \| \S+ (Green|Orange|Red|Black|N/A) \|", text)
+        self.assertEqual(rows, [(name, {"na": "N/A"}.get(status, status.title())) for status, name in site])
+        self.assertIn("88/100", text)
+        self.assertIn("(https://shiplist.si/#scorecard)", text)
+
+    def test_the_readme_carries_the_credits(self):
+        credits = self.readme.split("## Credits")[1].split("## Licence")[0]
+        for words in ("© 2026 rahujeyarose", "SIL Open Font License", "Gitleaks", "OSV-Scanner", "pip-audit", "GitHub, Inc."):
+            self.assertIn(words, credits)
 
 
 if __name__ == "__main__":
