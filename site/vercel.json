@@ -1,4 +1,11 @@
 {
+  "redirects": [
+    {
+      "source": "/lander",
+      "destination": "/",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

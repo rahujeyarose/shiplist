@@ -49,6 +49,12 @@ class Page(unittest.TestCase):
             self.assertIn("%s-src 'sha256-%s'" % (tag, digest), policy)
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 
+    def test_the_old_parking_address_goes_home(self):
+        # the domain's parking page sent visitors to /lander, and browsers remember it
+        config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
+        self.assertIn({"source": "/lander", "destination": "/", "permanent": False},
+                      config.get("redirects", []))
+
 
 if __name__ == "__main__":
     unittest.main()
