@@ -54,6 +54,7 @@ button[aria-pressed=true] .sun{display:block}
 button[aria-pressed=true] .moon{display:none}
 /* the new theme spreads over the old one, so text is never caught half way between */
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.closing::view-transition-old(root){z-index:1}
 @media (prefers-reduced-motion: reduce){a,.logo,h1,.who,.caption,#wave circle{transition:none}a:hover,a:active{transform:none}.word{animation:none}}
 </style>
 </head>
@@ -232,9 +233,20 @@ toggle.addEventListener("click", () => {
   if (!document.startViewTransition || still.matches) return apply();
   const box = toggle.getBoundingClientRect();
   const at = `${box.left + box.width / 2}px ${box.top + box.height / 2}px`;
-  document.startViewTransition(apply).ready.then(() =>
-    root.animate({ clipPath: [`circle(0 at ${at})`, `circle(150% at ${at})`] },
-      { duration: 550, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }));
+  // dark spreads out from the button; going back to light, the dark is drawn back into it
+  const closing = next === "light";
+  const circles = [`circle(0 at ${at})`, `circle(150% at ${at})`];
+  root.classList.toggle("closing", closing);
+  const transition = document.startViewTransition(apply);
+  let sweep;
+  transition.ready.then(() =>
+    sweep = root.animate({ clipPath: closing ? circles.reverse() : circles },
+      { duration: 550, easing: "ease-in-out", fill: "forwards",
+        pseudoElement: closing ? "::view-transition-old(root)" : "::view-transition-new(root)" }));
+  transition.finished.then(() => {
+    sweep?.cancel(); // or it would still be clipping the next switch
+    root.classList.remove("closing");
+  });
 });
 system.addEventListener("change", show);
 show();

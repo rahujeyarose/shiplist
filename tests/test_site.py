@@ -121,6 +121,10 @@ class Page(unittest.TestCase):
         self.assertIn('"wheel"', self.page)
         self.assertNotIn("innerHTML", self.page)
 
+    def test_going_back_to_light_plays_the_circle_in_reverse(self):
+        self.assertIn(".closing::view-transition-old(root){z-index:1}", self.page)
+        self.assertIn('"::view-transition-old(root)" : "::view-transition-new(root)"', self.page)
+
 
 if __name__ == "__main__":
     unittest.main()
