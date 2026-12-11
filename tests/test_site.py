@@ -18,11 +18,12 @@ class Page(unittest.TestCase):
     def test_the_button_goes_to_the_repo(self):
         self.assertIn('href="%s"' % REPO, self.page)
 
-    def test_the_words_match_the_readme(self):
-        for line in ("Everything to sort out before real users arrive.",
-                     "For anyone about to launch an app, whether you vibe coded it or wrote it by hand."):
-            self.assertIn(line, self.page)
-            self.assertIn(line, self.readme)
+    def test_the_headline_asks_and_the_line_answers(self):
+        self.assertIn("<h1>Your app works. Is it ready to ship?</h1>", self.page)
+        self.assertIn('<p class="who">Vibe coded or written by hand, <a href="%s/blob/main/REPORT.md" target="_blank" rel="noopener">'
+                      'get its scorecard<span class="sr"> (opens in a new tab)</span></a> before you go live.</p>' % REPO, self.page)
+        self.assertIn("<title>shiplist: is your app ready to ship?</title>", self.page)
+        self.assertNotIn("sort out before real users", self.page)
 
     def test_nothing_is_loaded_from_anywhere(self):
         self.assertEqual(re.findall(r"<script[^>]+src=|<link[^>]+href=\"https?:|@import|url\(\s*['\"]?https?:", self.page), [])
@@ -195,12 +196,16 @@ class Page(unittest.TestCase):
     def test_both_buttons_share_one_size_and_shape(self):
         self.assertIn(".go,.sample{width:min(100%,330px);min-height:60px;justify-content:center;border-radius:999px}", self.page)
 
-    def test_the_landing_page_offers_your_own_scorecard(self):
-        landing = self.page.split('<section class="report"')[0]
-        link = re.search(r'<a class="start" href="https://github\.com/rahujeyarose/shiplist/blob/main/REPORT\.md" target="_blank" rel="noopener">(.*?)</a>', landing)
-        self.assertTrue(link.group(1).startswith("Get the scorecard for your own app"))
-        self.assertLess(landing.index('class="sample"'), link.start())
-        self.assertEqual(self.page.count("Get the scorecard for your own app"), 2)
+    def test_the_landing_page_has_no_third_link(self):
+        self.assertNotIn('class="start"', self.page)
+        self.assertNotIn(".start{", self.page)
+
+    def test_the_scorecard_ends_with_the_full_list(self):
+        card = self.page.split('<section class="report" id="scorecard"')[1].split("</section>")[0]
+        link = 'href="%s/blob/main/LIST.md" target="_blank" rel="noopener">Go deeper: all 98 items on GitHub' % REPO
+        self.assertIn(link, card)
+        items = re.findall(r"(?m)^- \[ \]", (ROOT / "LIST.md").read_text(encoding="utf-8"))
+        self.assertEqual(len(items), 98)
 
     def test_the_tab_icon_has_the_three_dots(self):
         icon = (ROOT / "site" / "icon.svg").read_text(encoding="utf-8")
@@ -217,6 +222,9 @@ class Page(unittest.TestCase):
         self.assertIn("blob/main/LICENSE", credits)
         self.assertIn("SIL Open Font License", credits)
         self.assertIn('href="#"', credits)
+
+    def test_the_scorecard_link_stays_on_one_line(self):
+        self.assertRegex(self.page, r"\.who a\{[^}]*white-space:nowrap")
 
 
 if __name__ == "__main__":
