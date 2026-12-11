@@ -125,6 +125,9 @@ class Page(unittest.TestCase):
         self.assertIn(".closing::view-transition-old(root){z-index:1}", self.page)
         self.assertIn('"::view-transition-old(root)" : "::view-transition-new(root)"', self.page)
 
+    def test_an_interrupted_switch_leaves_the_newer_one_alone(self):
+        self.assertIn('if (latest === transition) root.classList.remove("closing");', self.page)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -223,6 +223,7 @@ function show() {
   toggle.setAttribute("aria-pressed", isDark());
   document.querySelector('meta[name="theme-color"]').content = isDark() ? "#000000" : "#fbfbfd";
 }
+let latest = null;
 toggle.addEventListener("click", () => {
   const next = isDark() ? "light" : "dark";
   const apply = () => {
@@ -237,15 +238,17 @@ toggle.addEventListener("click", () => {
   const closing = next === "light";
   const circles = [`circle(0 at ${at})`, `circle(150% at ${at})`];
   root.classList.toggle("closing", closing);
-  const transition = document.startViewTransition(apply);
+  const transition = latest = document.startViewTransition(apply);
   let sweep;
   transition.ready.then(() =>
     sweep = root.animate({ clipPath: closing ? circles.reverse() : circles },
       { duration: 550, easing: "ease-in-out", fill: "forwards",
-        pseudoElement: closing ? "::view-transition-old(root)" : "::view-transition-new(root)" }));
+        pseudoElement: closing ? "::view-transition-old(root)" : "::view-transition-new(root)" }),
+    () => {}); // skipped by a quicker click
   transition.finished.then(() => {
     sweep?.cancel(); // or it would still be clipping the next switch
-    root.classList.remove("closing");
+    // a click during the sweep ends this one early: the direction now belongs to the newer switch
+    if (latest === transition) root.classList.remove("closing");
   });
 });
 system.addEventListener("change", show);
