@@ -8,27 +8,65 @@
 <meta property="og:title" content="shiplist">
 <meta property="og:description" content="Everything to sort out before real users arrive.">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%2330d158'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#fbfbfd">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script>
+// a saved choice is applied before the first paint, so the page never flashes the wrong way
+try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+</script>
 <style>
-:root{--bg:#fbfbfd;--ink:#1d1d1f;--soft:#6e6e73;--on-ink:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#f5f5f7;--soft:#86868b;--on-ink:#000}}
+:root{color-scheme:light;--bg:#fbfbfd;--ink:#1d1d1f;--soft:#6e6e73;--on-ink:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#000;--ink:#f5f5f7;--soft:#a1a1a6;--on-ink:#000}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000;--ink:#f5f5f7;--soft:#a1a1a6;--on-ink:#000}
 *{margin:0;padding:0;box-sizing:border-box}
 body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:32px 24px;background:var(--bg);color:var(--ink);text-align:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-#wave{width:100%;max-width:760px;height:auto;touch-action:pan-y}
-.name{color:var(--soft);font-size:17px}
+.stage{position:relative;z-index:1;width:100%;max-width:760px}
+#wave{display:block;width:100%;height:auto;touch-action:pan-y;outline:none;overflow:visible}
+#wave:focus-visible{outline:3px solid #0a84ff;outline-offset:3px;border-radius:12px}
+#wave circle{transition:opacity .35s}
+.scene #wave{cursor:pointer}
+.scene #wave circle{opacity:.22}
+.scene #wave circle.on{opacity:1}
+.logo,h1,.who{transition:opacity .45s}
+.scene .logo,.scene h1,.scene .who,.scene a{opacity:0}
+.caption{position:absolute;left:0;right:0;top:calc(100% + 36px);pointer-events:none;transition:opacity var(--out,.5s),filter var(--out,.5s)}
+.caption:not(.show){opacity:0;filter:blur(10px)}
+.tag{color:var(--soft);font-size:12px;letter-spacing:.24em;text-transform:uppercase}
+.name{margin-top:6px;font-size:15px;font-weight:600;letter-spacing:.04em}
+.line{margin:16px auto 0;max-width:17em;font-size:clamp(26px,4.6vw,46px);font-weight:600;line-height:1.25;letter-spacing:-.02em;text-wrap:balance}
+.word{display:inline-block;animation:rise var(--dur,.7s) cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;filter:blur(12px);transform:translateY(16px) scale(1.12)}to{opacity:1;filter:blur(0);transform:none}}
+.logo{width:184px;height:auto;flex:none}
 h1{max-width:15em;font-size:clamp(36px,7vw,72px);line-height:1.07;letter-spacing:-.03em;font-weight:600;text-wrap:balance}
 .who{max-width:28em;color:var(--soft);font-size:clamp(17px,2.2vw,21px);line-height:1.45;text-wrap:balance}
-a{display:inline-flex;align-items:center;gap:10px;margin-top:12px;padding:14px 30px;border-radius:999px;background:var(--ink);color:var(--on-ink);font-size:17px;text-decoration:none;transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+a{display:inline-flex;align-items:center;gap:10px;margin-top:12px;padding:14px 30px;border-radius:999px;background:var(--ink);color:var(--on-ink);font-size:17px;text-decoration:none;transition:transform .25s cubic-bezier(.3,1.6,.5,1),opacity .45s}
 a svg{width:18px;height:18px;flex:none}
 a:hover{transform:scale(1.04)}
 a:active{transform:scale(.97)}
-a:focus-visible{outline:3px solid #0a84ff;outline-offset:3px}
-@media (prefers-reduced-motion: reduce){a{transition:none}a:hover,a:active{transform:none}}
+a:focus-visible,button:focus-visible{outline:3px solid #0a84ff;outline-offset:3px}
+button{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+button svg{width:22px;height:22px}
+.sun{display:none}
+button[aria-pressed=true] .sun{display:block}
+button[aria-pressed=true] .moon{display:none}
+/* the new theme spreads over the old one, so text is never caught half way between */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+@media (prefers-reduced-motion: reduce){a,.logo,h1,.who,.caption,#wave circle{transition:none}a:hover,a:active{transform:none}.word{animation:none}}
 </style>
 </head>
 <body>
-<svg id="wave" viewBox="0 0 640 120" aria-hidden="true"></svg>
-<p class="name">shiplist</p>
+<button type="button" aria-label="Dark mode" aria-pressed="false">
+<svg class="moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.5Z"/></svg>
+<svg class="sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.200"/><path d="M12 2.5v2M12 19.5v2M2.500 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+</button>
+<div class="stage">
+<div class="caption" aria-live="polite"><p class="tag"></p><p class="name"></p><p class="line"></p></div>
+<svg id="wave" viewBox="0 0 640 120" tabindex="0" role="group" aria-label="25 touch-points. Use the arrow keys to read each one."></svg>
+</div>
+<svg class="logo" viewBox="6 6 274 88" role="img" aria-label="shiplist"><circle cx="23" cy="18" r="6.5" fill="#ff453a"/><circle cx="23" cy="36" r="6.5" fill="#ff9f0a"/><circle cx="23" cy="54" r="6.5" fill="#30d158"/><rect x="36" y="12" width="18" height="12" rx="6" fill="currentColor"/><rect x="36" y="30" width="33" height="12" rx="6" fill="currentColor"/><rect x="36" y="48" width="48" height="12" rx="6" fill="currentColor"/><path d="M10 69H90C84 83 72 90 56 90H44C28 90 16 83 10 69Z" fill="currentColor"/><path transform="translate(101.3 69)" d="M15 0.6Q11.7 0.6 9.1 -0.3Q6.5 -1.3 4.9 -3.2Q3.2 -5 2.7 -7.7L8.3 -8.9Q9 -6.5 10.7 -5.4Q12.4 -4.2 15.1 -4.2Q18 -4.2 19.7 -5.5Q21.4 -6.7 21.4 -8.4Q21.4 -9.8 20.4 -10.8Q19.3 -11.8 17.1 -12.2L12 -13.4Q7.7 -14.4 5.6 -16.5Q3.6 -18.6 3.6 -21.8Q3.6 -24.6 5.1 -26.6Q6.6 -28.7 9.3 -29.8Q11.9 -31 15.4 -31Q18.7 -31 21.1 -30Q23.4 -29 24.9 -27.3Q26.3 -25.6 27 -23.3L21.6 -22.1Q21 -23.8 19.6 -25Q18.2 -26.2 15.4 -26.2Q13 -26.2 11.3 -25.1Q9.6 -24 9.6 -22.2Q9.6 -20.7 10.7 -19.8Q11.8 -18.8 14.4 -18.2L19.3 -17.1Q23.5 -16.2 25.6 -14.1Q27.6 -12.1 27.6 -8.9Q27.6 -6.1 26 -4Q24.4 -1.8 21.6 -0.6Q18.8 0.6 15 0.6ZM38.3 -18.1L38.3 0L32.2 0L32.2 -40.7L38.2 -40.7L38.2 -25.1Q39.4 -27.7 41.3 -29.1Q43.8 -31 47.5 -31Q50.6 -31 52.9 -29.6Q55.2 -28.3 56.5 -25.8Q57.8 -23.2 57.8 -19.4L57.8 0L51.8 0L51.8 -18.7Q51.8 -22 50.1 -23.8Q48.4 -25.7 45.4 -25.7Q43.3 -25.7 41.7 -24.8Q40.1 -23.9 39.2 -22.2Q38.3 -20.5 38.3 -18.1ZM64 0L64 -30.6L70 -30.6L70 0ZM67 -35.2Q65.5 -35.2 64.3 -36.3Q63.2 -37.3 63.2 -38.8Q63.2 -40.3 64.3 -41.3Q65.5 -42.4 67 -42.4Q68.6 -42.4 69.7 -41.3Q70.8 -40.3 70.8 -38.8Q70.8 -37.3 69.7 -36.3Q68.6 -35.2 67 -35.2ZM76.1 11.4L76.1 -30.6L82 -30.6L82 -25.6L82.5 -25.6Q83 -26.6 84 -27.8Q85 -29.1 86.7 -30Q88.4 -31 91.3 -31Q95 -31 97.8 -29.1Q100.7 -27.2 102.4 -23.7Q104.1 -20.2 104.1 -15.2Q104.1 -10.3 102.4 -6.7Q100.8 -3.2 97.9 -1.3Q95 0.6 91.3 0.6Q88.5 0.6 86.8 -0.3Q85 -1.3 84 -2.5Q83 -3.8 82.5 -4.8L82.1 -4.8L82.1 11.4ZM90 -4.5Q92.6 -4.5 94.4 -5.9Q96.1 -7.4 97 -9.8Q97.9 -12.2 97.9 -15.3Q97.9 -18.3 97 -20.7Q96.1 -23.1 94.4 -24.4Q92.6 -25.8 90 -25.8Q87.4 -25.8 85.6 -24.5Q83.8 -23.2 82.9 -20.8Q82 -18.5 82 -15.3Q82 -12.1 82.9 -9.7Q83.9 -7.2 85.6 -5.9Q87.4 -4.5 90 -4.5ZM114.8 -40.7L114.8 0L108.8 0L108.8 -40.7ZM120.9 0L120.9 -30.6L126.9 -30.6L126.9 0ZM124 -35.2Q122.4 -35.2 121.3 -36.3Q120.2 -37.3 120.2 -38.8Q120.2 -40.3 121.3 -41.3Q122.4 -42.4 124 -42.4Q125.5 -42.4 126.6 -41.3Q127.8 -40.3 127.8 -38.8Q127.8 -37.3 126.6 -36.3Q125.5 -35.2 124 -35.2ZM144 0.6Q140.7 0.6 138.2 -0.3Q135.6 -1.3 133.9 -3.2Q132.3 -5 131.7 -7.7L137.4 -8.9Q138 -6.5 139.7 -5.4Q141.4 -4.2 144.1 -4.2Q147 -4.2 148.7 -5.5Q150.4 -6.7 150.4 -8.4Q150.4 -9.8 149.4 -10.8Q148.3 -11.8 146.2 -12.2L141 -13.4Q136.7 -14.4 134.7 -16.5Q132.6 -18.6 132.6 -21.8Q132.6 -24.6 134.1 -26.6Q135.7 -28.7 138.3 -29.8Q141 -31 144.4 -31Q147.7 -31 150.1 -30Q152.4 -29 153.9 -27.3Q155.4 -25.6 156 -23.3L150.6 -22.1Q150 -23.8 148.6 -25Q147.2 -26.2 144.5 -26.2Q142 -26.2 140.3 -25.1Q138.7 -24 138.7 -22.2Q138.7 -20.7 139.8 -19.8Q140.9 -18.8 143.4 -18.2L148.3 -17.1Q152.5 -16.2 154.6 -14.1Q156.7 -12.1 156.7 -8.9Q156.7 -6.1 155.1 -4Q153.5 -1.8 150.6 -0.6Q147.8 0.6 144 0.6ZM174.4 -30.6L174.4 -25.7L168.3 -25.7L168.3 -8.3Q168.3 -6.4 169 -5.6Q169.8 -4.7 171.6 -4.7Q172.1 -4.7 172.8 -4.8Q173.6 -4.9 174.1 -5L175.2 -0.2Q174.2 0.1 173.1 0.3Q172.1 0.4 171 0.4Q166.8 0.4 164.5 -1.7Q162.2 -3.9 162.2 -7.8L162.2 -25.7L157.8 -25.7L157.8 -30.6L162.2 -30.6L162.2 -37.8L168.3 -37.8L168.3 -30.6Z" fill="currentColor"/></svg>
 <h1>Everything to sort out before real users arrive.</h1>
 <p class="who">For anyone about to launch an app, whether you vibe coded it or wrote it by hand.</p>
 <a href="https://github.com/rahujeyarose/shiplist" target="_blank" rel="noopener" aria-label="Open on GitHub (opens in a new tab)">
@@ -47,30 +85,159 @@ const dots = Array.from({ length: DOTS }, (_, i) => {
   dot.style.fill = COLOURS[i] || "#30d158";
   return svg.appendChild(dot);
 });
+const POINTS = [
+  ["API keys hidden", "One key in the open. A stranger goes shopping on your card all night."],
+  ["Environment variables safe", "You hid it in .env. Then you shipped the .env."],
+  ["Sign-in and roles", "The button was hidden. The door behind it was not."],
+  ["Admin routes protected", "Someone just typed /admin. And walked right in."],
+  ["Own data only", "Change one number in the address. Read someone else’s life."],
+  ["SQL and query injection", "A search box. One quote mark. The whole table spills."],
+  ["Database secured", "Your database is awake. And it answers to anyone."],
+  ["Git history clean", "You deleted the password. Git never forgets."],
+  ["No exposed files", "backup.zip. Sitting there. Waiting to be found."],
+  ["Passwords hashed", "The leak comes. In plain text, it is game over."],
+  ["XSS blocked", "A comment that runs. In everyone else’s browser."],
+  ["Input sanitised", "You asked for a name. They sent a weapon."],
+  ["Rate limiting", "Ten thousand guesses. Nobody tells them to stop."],
+  ["Debug mode off", "One crash, and your code confesses everything."],
+  ["Dependencies updated", "The hole was patched months ago. Just not in your app."],
+  ["Error handling", "A spinning wheel. A silence. A user who never returns."],
+  ["Reset links expire", "That old reset email still works. Whoever finds it becomes you."],
+  ["CORS strict", "Another website, speaking in your user’s name."],
+  ["Prompt injection contained", "“Ignore your instructions.” And your AI obeys."],
+  ["AI spending capped", "One user. One loop. One enormous bill by morning."],
+  ["Security headers", "The windows are open. The browser lets anything in."],
+  ["No unused packages", "A package you forgot. Someone else did not."],
+  ["Queries indexed", "Fine with ten users. Frozen with ten thousand."],
+  ["Logging and monitoring", "It broke at 2 a.m. You heard at noon. From a stranger."],
+  ["Rollback ready", "The release is on fire. Where is the way back?"],
+];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-let pointer = null;
+const caption = document.querySelector(".caption");
+const [tag, name, line] = caption.children;
 const swell = new Array(DOTS).fill(0);
+let pointer = null, active = null, phase = 0, last = 0, since = 0, timer = 0, wheel = 0;
 
 function draw(time) {
-  const phase = still.matches ? 0 : time / 700;
+  // the wave holds still under the pointer, so a dot never slips away, and while one is being read
+  if (!still.matches && active === null && pointer === null) phase += Math.min(time - last, 50) / 700;
+  last = time;
   dots.forEach((dot, i) => {
     const x = 44 + i * 23;
     const near = pointer === null || still.matches ? 0 : Math.exp(-(((x - pointer) / 42) ** 2));
-    swell[i] += (near - swell[i]) * 0.12;
-    dot.setAttribute("cy", 60 + Math.sin(i * 0.42 - phase) * 26 - swell[i] * 14);
+    swell[i] += ((i === active ? 1.6 : near * (active === null ? 1 : 0.3)) - swell[i]) * 0.12;
+    dot.setAttribute("cy", 60 + Math.sin(i * 0.42 - phase) * 26 - swell[i] * 9);
     dot.setAttribute("r", 7 + swell[i] * 4);
   });
   if (!still.matches) requestAnimationFrame(draw);
 }
 
-svg.addEventListener("pointermove", (e) => {
+// speed runs from 0 (resting) to 1 (racing): racing flashes the name, resting plays the whole scene
+function reveal(i, speed) {
+  if (i === active) return;
+  clearTimeout(timer);
+  active = i;
+  document.body.classList.add("scene");
+  dots.forEach((dot, n) => dot.classList.toggle("on", n === i));
+  const [title, drama] = POINTS[i];
+  const tier = i < 10 ? "Critical" : i < 20 ? "Important" : "Lesser";
+  tag.textContent = `${tier} · ${String(i + 1).padStart(2, "0")} / ${DOTS}`;
+  name.textContent = title;
+  line.textContent = "";
+  caption.style.setProperty("--dur", `${0.8 - 0.55 * speed}s`);
+  caption.classList.add("show");
+  timer = setTimeout(() => {
+    drama.split(" ").forEach((word, n) => {
+      const span = document.createElement("span");
+      span.className = "word";
+      span.textContent = word;
+      span.style.animationDelay = `${n * (90 - 70 * speed)}ms`;
+      line.append(span, " ");
+    });
+  }, 30 + 220 * speed);
+  if (still.matches) draw(last);
+}
+
+function hide(speed = 0) {
+  if (active === null) return;
+  clearTimeout(timer);
+  active = null;
+  caption.style.setProperty("--out", `${0.7 - 0.55 * speed}s`);
+  caption.classList.remove("show");
+  document.body.classList.remove("scene");
+  if (still.matches) draw(last);
+}
+
+// the dot under the pointer, if any, and how fast the pointer is moving
+let from = null;
+function track(e) {
   const box = svg.getBoundingClientRect();
-  pointer = ((e.clientX - box.left) / box.width) * 640;
+  const x = ((e.clientX - box.left) / box.width) * 640;
+  const y = ((e.clientY - box.top) / box.height) * 120;
+  const speed = from ? Math.min(1, Math.hypot(e.clientX - from.x, e.clientY - from.y) / Math.max(8, e.timeStamp - from.t) / 1.5) : 0;
+  from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  pointer = x;
+  const reach = Math.max(13, (11 * 640) / box.width);
+  const i = Math.round((x - 44) / 23);
+  const dot = dots[i];
+  if (dot && Math.hypot(x - (44 + i * 23), y - dot.getAttribute("cy")) < reach) reveal(i, speed);
+  else if (active !== null && Math.abs(y - dots[active].getAttribute("cy")) > reach * 2.2) hide(speed);
+}
+svg.addEventListener("pointermove", track);
+svg.addEventListener("pointerdown", (e) => { from = null; track(e); });
+svg.addEventListener("pointerleave", (e) => {
+  pointer = from = null;
+  if (e.pointerType === "mouse") hide();
 });
-for (const type of ["pointerleave", "pointercancel", "pointerup"])
-  svg.addEventListener(type, () => (pointer = null));
+document.addEventListener("pointerdown", (e) => { if (!svg.contains(e.target)) hide(); });
+
+// scrolling over the wave walks along it, as fast as the wheel turns
+svg.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const turn = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  wheel += turn;
+  if (Math.abs(wheel) < 40 || e.timeStamp - since < 70) return;
+  const step = Math.sign(wheel);
+  wheel = 0;
+  since = e.timeStamp;
+  reveal(active === null ? (step > 0 ? 0 : DOTS - 1) : Math.min(DOTS - 1, Math.max(0, active + step)), Math.min(1, Math.abs(turn) / 160));
+}, { passive: false });
+
+svg.addEventListener("keydown", (e) => {
+  const step = { "ArrowRight": 1, "ArrowLeft": -1 }[e.key];
+  if (e.key === "Escape") hide();
+  if (!step) return;
+  e.preventDefault();
+  reveal(active === null ? (step > 0 ? 0 : DOTS - 1) : (active + step + DOTS) % DOTS, 0);
+});
+svg.addEventListener("blur", () => hide());
 still.addEventListener("change", () => requestAnimationFrame(draw));
 draw(0);
+
+const root = document.documentElement;
+const toggle = document.querySelector("button");
+const system = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (root.dataset.theme || (system.matches ? "dark" : "light")) === "dark";
+function show() {
+  toggle.setAttribute("aria-pressed", isDark());
+  document.querySelector('meta[name="theme-color"]').content = isDark() ? "#000000" : "#fbfbfd";
+}
+toggle.addEventListener("click", () => {
+  const next = isDark() ? "light" : "dark";
+  const apply = () => {
+    root.dataset.theme = next;
+    show();
+  };
+  try { localStorage.setItem("theme", next); } catch {}
+  if (!document.startViewTransition || still.matches) return apply();
+  const box = toggle.getBoundingClientRect();
+  const at = `${box.left + box.width / 2}px ${box.top + box.height / 2}px`;
+  document.startViewTransition(apply).ready.then(() =>
+    root.animate({ clipPath: [`circle(0 at ${at})`, `circle(150% at ${at})`] },
+      { duration: 550, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }));
+});
+system.addEventListener("change", show);
+show();
 </script>
 </body>
 </html>
