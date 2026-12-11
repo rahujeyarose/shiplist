@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""shiplist compare: what improved and what slipped between two reports.
+"""shiplist compare: what improved and what slipped between two scorecards.
 
-    python3 compare.py OLDER_REPORT.md NEWER_REPORT.md
+    python3 compare.py OLDER_SCORECARD.md NEWER_SCORECARD.md
 
-Works on saved reports and on saved scan results. It only reads the two files.
+Works on saved scorecards and on saved scan results. It only reads the two files.
 """
 import argparse
 import re
@@ -19,7 +19,7 @@ RANK = {"green": 0, "orange": 1, "red": 2, "black": 3}  # N/A and Not tested are
 
 
 def read_report(text):
-    """{number: (touch-point, status)} for the rows of a report or scan table."""
+    """{number: (touch-point, status)} for the rows of a scorecard or scan table."""
     rows = {}
     for number, name, status in ROW.findall(text):
         rows.setdefault(int(number), (name.strip().strip("*").strip(), STATUS[status.lower()]))
@@ -73,8 +73,8 @@ def compare(old, new):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="shiplist compare. Exits 1 if anything slipped.")
-    parser.add_argument("older", help="the earlier report")
-    parser.add_argument("newer", help="the later report")
+    parser.add_argument("older", help="the earlier scorecard")
+    parser.add_argument("newer", help="the later scorecard")
     args = parser.parse_args(argv)
     reports = []
     for path in (args.older, args.newer):
@@ -84,7 +84,7 @@ def main(argv=None):
         except (OSError, UnicodeDecodeError) as e:
             parser.exit(2, "Could not read %s (%s)\n" % (path, type(e).__name__))
         if not rows:
-            print("No report table found in %s" % path, file=sys.stderr)
+            print("No scorecard table found in %s" % path, file=sys.stderr)
             return 2
         reports.append(rows)
     text, slipped = compare(*reports)

@@ -75,6 +75,17 @@ class Comparing(unittest.TestCase):
         self.assertIn("old.md", out)
 
 
+class Wording(unittest.TestCase):
+    def test_the_skill_and_the_tool_say_scorecard(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8").replace("REPORT.md", "")
+        self.assertNotRegex(skill, r"(?i)\breport\b")
+        self.assertIn("shiplist-scorecard-DATE.md", skill)
+        tool = (ROOT / "compare.py").read_text(encoding="utf-8")
+        for text in ("two scorecards", "OLDER_SCORECARD.md NEWER_SCORECARD.md", 'help="the earlier scorecard"',
+                     'help="the later scorecard"', "No scorecard table found in %s", "saved scorecards"):
+            self.assertIn(text, tool)
+
+
 class Skill(unittest.TestCase):
     def test_the_skill_names_only_files_that_exist(self):
         text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
