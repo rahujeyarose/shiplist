@@ -226,6 +226,20 @@ class Page(unittest.TestCase):
     def test_the_scorecard_link_stays_on_one_line(self):
         self.assertRegex(self.page, r"\.who a\{[^}]*white-space:nowrap")
 
+    def test_the_readme_opens_like_the_site(self):
+        top = self.readme.split("## The basics")[0]
+        self.assertIn('srcset="brand/shiplist-logo-dark.svg"', top)
+        self.assertIn('<img src="brand/shiplist-logo.svg" alt="shiplist"', top)
+        self.assertIn("**Your app works. Is it ready to ship?**", top)
+        self.assertIn("Vibe coded or written by hand, [get its scorecard](REPORT.md) before you go live.", top)
+        self.assertNotIn("sort out before real users", self.readme)
+
+    def test_the_readme_says_scorecard(self):
+        words = re.sub(r"\]\([^)]*\)", "]", self.readme)  # file names keep theirs
+        self.assertNotRegex(words, r"(?i)\breport\b")
+        self.assertIn("## Get your shiplist score", self.readme)
+        self.assertIn("(https://shiplist.si/#scorecard)", self.readme)
+
 
 if __name__ == "__main__":
     unittest.main()

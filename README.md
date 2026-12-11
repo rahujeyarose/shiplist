@@ -1,16 +1,21 @@
-# shiplist
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/shiplist-logo-dark.svg">
+    <img src="brand/shiplist-logo.svg" alt="shiplist" width="280">
+  </picture>
+</h1>
 
-**Everything to sort out before real users arrive.**
+**Your app works. Is it ready to ship?**
 
-For anyone about to launch an app, whether you vibe coded it or wrote it by hand. Plain language, any stack.
+Vibe coded or written by hand, [get its scorecard](REPORT.md) before you go live. Plain language, any stack.
 
-## Get your report
+## Get your shiplist score
 
 Paste one prompt into your AI coding tool and get a score out of 100, with 25 touch-points marked 🟢 Green, 🟠 Orange, 🔴 Red or ⚫ Black.
 
-**[Run the report](REPORT.md)** · [See a sample report](SAMPLE-REPORT.md)
+**[Get your scorecard](REPORT.md)** · [See a sample scorecard](SAMPLE-REPORT.md) · [See the one for shiplist.si](https://shiplist.si/#scorecard)
 
-Each Red or Black comes with a prompt to fix it, and you can compare a new report with an old one. In Claude Code, [install it as a skill](REPORT.md#easier-start-with-claude-code) and type `/shiplist`.
+Each Red or Black comes with a prompt to fix it, and you can compare a new scorecard with an old one. In Claude Code, [install it as a skill](REPORT.md#easier-start-with-claude-code) and type `/shiplist`.
 
 Want real tests for leaked keys, exposed files, vulnerable packages, CORS and headers too? **[Run the scan](SCAN.md)**.
 
