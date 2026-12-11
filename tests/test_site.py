@@ -55,6 +55,13 @@ class Page(unittest.TestCase):
         self.assertIn({"source": "/lander", "destination": "/", "permanent": False},
                       config.get("redirects", []))
 
+    def test_the_button_opens_a_new_tab_and_says_so(self):
+        link = re.search(r"<a [^>]*>.*?</a>", self.page, re.S).group(0)
+        self.assertIn('target="_blank"', link)
+        self.assertIn('rel="noopener"', link)
+        self.assertIn('aria-label="Open on GitHub (opens in a new tab)"', link)
+        self.assertEqual(link.count('<svg aria-hidden="true"'), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
