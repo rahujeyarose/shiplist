@@ -5,7 +5,7 @@
 | `shiplist-logo` | Mark and name together |
 | `shiplist-mark` | Mark alone |
 | `shiplist-wordmark` | Name alone |
-| `shiplist-icon-small` | 32 px and under, where the dots vanish |
+| `shiplist-icon-small` | one colour, 32 px and under |
 
 Files ending `-dark` are for dark backgrounds. Each comes as SVG and as PNG with a clear background.
 

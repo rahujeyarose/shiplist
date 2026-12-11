@@ -34,7 +34,7 @@ class Page(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", self.page)
 
     def test_it_stays_light(self):
-        self.assertLess(len(self.page.encode("utf-8")), 20000)
+        self.assertLess(len(self.page.encode("utf-8")), 40000)
 
     def test_security_headers_allow_exactly_this_script_and_style(self):
         config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
@@ -58,7 +58,7 @@ class Page(unittest.TestCase):
                       config.get("redirects", []))
 
     def test_the_button_opens_a_new_tab_and_says_so(self):
-        link = re.search(r"<a [^>]*>.*?</a>", self.page, re.S).group(0)
+        link = re.search(r'<a class="go" [^>]*>.*?</a>', self.page, re.S).group(0)
         self.assertIn('target="_blank"', link)
         self.assertIn('rel="noopener"', link)
         self.assertIn('aria-label="Open on GitHub (opens in a new tab)"', link)
@@ -73,7 +73,7 @@ class Page(unittest.TestCase):
 
     def test_the_tab_icon_is_there_in_formats_safari_can_read(self):
         for href in ("/favicon.ico", "/icon.svg", "/apple-touch-icon.png"):
-            self.assertIn('href="%s"' % href, self.page)
+            self.assertIn('href="%s?v=2"' % href, self.page)
         site = ROOT / "site"
         self.assertEqual((site / "favicon.ico").read_bytes()[:4], b"\x00\x00\x01\x00")
         self.assertEqual((site / "apple-touch-icon.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
@@ -127,6 +127,96 @@ class Page(unittest.TestCase):
 
     def test_an_interrupted_switch_leaves_the_newer_one_alone(self):
         self.assertIn('if (latest === transition) root.classList.remove("closing");', self.page)
+
+    def test_a_second_button_opens_a_sample_scorecard_of_this_page(self):
+        button = re.search(r'<a class="sample" href="#scorecard">(.*?)</a>', self.page, re.S)
+        self.assertRegex(button.group(1), r'^<svg [^>]*aria-hidden="true"[^>]*>.*</svg><span><b>View a sample shiplist scorecard</b><small>Run on this very page</small></span>$')
+        self.assertLess(self.page.index('class="go"'), button.start())
+        self.assertNotIn("<footer", self.page)
+        card = self.page.split('<section class="report" id="scorecard"')[1].split("</section>")[0]
+        self.assertIn("Sample scorecard", card)
+        self.assertIn("run on this very page", card)
+        self.assertIn('href="#"', card)  # a way back
+
+    def test_the_report_lists_all_25_and_its_score_adds_up(self):
+        names = re.findall(r"^\d+\. ([^:]+): ", (ROOT / "REPORT.md").read_text(encoding="utf-8")
+                           .split("TOUCH-POINTS")[1].split("STATUS")[0], re.M)
+        rows = re.findall(r'<li data-status="(\w+)"><span class="what"><b>([^<]+)</b>', self.page)
+        self.assertEqual([name for _, name in rows], names)
+        points = [6] * 10 + [3] * 10 + [2] * 5
+        share = {"green": 1, "orange": 0.5, "red": 0, "black": 0}
+        applies = [(points[i], share[status]) for i, (status, _) in enumerate(rows) if status != "na"]
+        score = int(100 * sum(p * s for p, s in applies) / sum(p for p, _ in applies) + 0.5)
+        self.assertIn('<p class="score">%d<span>/100</span></p>' % score, self.page)
+        self.assertIn("based on %d of 25 items" % len(applies), self.page)
+
+    def test_the_report_stays_readable_and_gives_focus_back(self):
+        self.assertNotIn("[data-status=na]{opacity", self.page)
+        self.assertIn('document.querySelector(`[href="#${shown.id}"]`).focus', self.page)
+
+    def test_report_text_cannot_show_through_the_corner_buttons(self):
+        self.assertIn("body:has(.report:target) button,.close{background:var(--bg)}", self.page)
+
+    def test_the_score_heading_is_kept(self):
+        self.assertIn('<h2 id="report-title">Shiplist score for this page:</h2>', self.page)
+
+    def test_the_graphs_match_the_rows(self):
+        rows = re.findall(r'<li data-status="(\w+)">', self.page)
+        self.assertIn('stroke-dasharray="88 100"', self.page)
+        for status in ("green", "orange", "red", "black", "na"):
+            self.assertIn('data-count="%s">%d<' % (status, rows.count(status)), self.page)
+        share = {"green": 1, "orange": 0.5, "red": 0, "black": 0}
+        for name, first, last in (("Critical", 0, 10), ("Important", 10, 20), ("Lesser", 20, 25)):
+            got = [share[r] for r in rows[first:last] if r != "na"]
+            percent = int(100 * sum(got) / len(got) + 0.5)
+            self.assertRegex(self.page, r'<dt>%s</dt><dd><svg[^>]*>.*?width="%d".*?</svg>%d%%</dd>' % (name, percent, percent))
+
+    def test_the_report_ends_with_how_to_fix_things(self):
+        report = self.page.split('<section class="report" id="scorecard"')[1].split("</section>")[0]
+        self.assertNotIn("Fix first", report)
+        self.assertNotIn("Not verified", report)
+        self.assertIn("How to fix what you find", report)
+        links = re.findall(r'href="https://github\.com/rahujeyarose/shiplist/blob/main/(topics/[\w-]+\.md)"', report)
+        self.assertGreaterEqual(len(links), 8)
+        for path in links:
+            self.assertTrue((ROOT / path).is_file(), path)
+        self.assertIn('rel="noopener"', report)
+
+    def test_the_black_dot_shows_on_a_black_page(self):
+        self.assertIn(".split .black::before{box-shadow:0 0 0 1px var(--soft)}", self.page)
+
+    def test_graph_colours_do_not_repaint_the_logo(self):
+        self.assertNotRegex(self.page, r"(?m)^rect\{")
+        self.assertIn(".split rect,.tiers rect{fill:var(--tone)}", self.page)
+
+    def test_a_short_desktop_window_tightens_up(self):
+        self.assertIn("@media (min-width:700px) and (max-height:760px){", self.page)
+
+    def test_both_buttons_share_one_size_and_shape(self):
+        self.assertIn(".go,.sample{width:min(100%,330px);min-height:60px;justify-content:center;border-radius:999px}", self.page)
+
+    def test_the_landing_page_offers_your_own_scorecard(self):
+        landing = self.page.split('<section class="report"')[0]
+        link = re.search(r'<a class="start" href="https://github\.com/rahujeyarose/shiplist/blob/main/REPORT\.md" target="_blank" rel="noopener">(.*?)</a>', landing)
+        self.assertTrue(link.group(1).startswith("Get the scorecard for your own app"))
+        self.assertLess(landing.index('class="sample"'), link.start())
+        self.assertEqual(self.page.count("Get the scorecard for your own app"), 2)
+
+    def test_the_tab_icon_has_the_three_dots(self):
+        icon = (ROOT / "site" / "icon.svg").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'<circle [^>]*fill="(#\w+)"', icon), ["#ff453a", "#ff9f0a", "#30d158"])
+
+    def test_the_corner_mark_opens_the_credits(self):
+        corner = re.search(r'<a class="corner" href="#credits" aria-label="Credits and copyright">(.*?)</a>', self.page, re.S).group(1)
+        self.assertEqual(corner.count("<circle"), 3)
+        self.assertNotIn("<text", corner)
+        credits = self.page.split('<section class="report credits" id="credits"')[1].split("</section>")[0]
+        holder = re.search(r"Copyright \(c\) (.+)", (ROOT / "LICENSE").read_text()).group(1)
+        self.assertIn("© " + holder, credits)
+        self.assertIn("MIT", credits)
+        self.assertIn("blob/main/LICENSE", credits)
+        self.assertIn("SIL Open Font License", credits)
+        self.assertIn('href="#"', credits)
 
 
 if __name__ == "__main__":
