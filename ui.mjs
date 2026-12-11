@@ -48,12 +48,14 @@ process.on("exit", () => {
 });
 const endpoint = await new Promise((resolve) => {
   let heard = "";
+  const giveUp = setTimeout(() => stop("Chrome did not start."), 30000);
   browser.stderr.on("data", (chunk) => {
     heard += chunk;
-    const found = heard.match(/DevTools listening on (ws:\/\/\S+)/);
-    if (found) resolve(found[1]);
+    const found = heard.match(/DevTools listening on (ws:\/\/\S+)\s/); // the whole line has arrived
+    if (!found) return;
+    clearTimeout(giveUp);
+    resolve(found[1]);
   });
-  setTimeout(() => stop("Chrome did not start."), 30000).unref();
 });
 const socket = new WebSocket(endpoint);
 await new Promise((resolve) => socket.addEventListener("open", resolve));

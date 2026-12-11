@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -69,7 +70,9 @@ class Pages(BaseHTTPRequestHandler):
     posts = []
 
     def do_GET(self):
-        body = {"/bad": BAD, "/good": GOOD}.get(self.path.split("?")[0].split("#")[0])
+        if self.path.startswith("/slow"):
+            time.sleep(4)
+        body = {"/bad": BAD, "/good": GOOD, "/slow": GOOD}.get(self.path.split("?")[0].split("#")[0])
         self.send_response(200 if body else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
@@ -100,6 +103,7 @@ class Browser(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = "http://127.0.0.1:%d" % server.server_port
         cls.bad, cls.good = run(base + "/bad"), run(base + "/good")
+        cls.slow = run(base + "/slow")
         server.shutdown()
         server.server_close()
 
@@ -115,6 +119,10 @@ class Browser(unittest.TestCase):
         self.assertEqual(len(got), 13, self.good.stdout + self.good.stderr)
         self.assertEqual(set(got.values()), {"Green"}, self.good.stdout)
         self.assertEqual(self.good.returncode, 0)
+
+    def test_a_slow_site_is_still_checked_to_the_end(self):
+        self.assertEqual(self.slow.returncode, 0, self.slow.stdout + self.slow.stderr)
+        self.assertEqual(len(results(self.slow.stdout)), 13)
 
     def test_pressing_buttons_sends_nothing_to_the_server(self):
         self.assertEqual(Pages.posts, [])
