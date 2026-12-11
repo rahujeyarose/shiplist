@@ -74,7 +74,7 @@ class Page(unittest.TestCase):
 
     def test_the_tab_icon_is_there_in_formats_safari_can_read(self):
         for href in ("/favicon.ico", "/icon.svg", "/apple-touch-icon.png"):
-            self.assertIn('href="%s?v=2"' % href, self.page)
+            self.assertIn('href="%s?v=3"' % href, self.page)
         site = ROOT / "site"
         self.assertEqual((site / "favicon.ico").read_bytes()[:4], b"\x00\x00\x01\x00")
         self.assertEqual((site / "apple-touch-icon.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
@@ -207,9 +207,13 @@ class Page(unittest.TestCase):
         items = re.findall(r"(?m)^- \[ \]", (ROOT / "LIST.md").read_text(encoding="utf-8"))
         self.assertEqual(len(items), 98)
 
-    def test_the_tab_icon_has_the_three_dots(self):
+    def test_the_tab_icon_is_two_black_lines_over_the_ship(self):
         icon = (ROOT / "site" / "icon.svg").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r'<circle [^>]*fill="(#\w+)"', icon), ["#ff453a", "#ff9f0a", "#30d158"])
+        self.assertNotIn("<circle", icon)
+        self.assertEqual(len(re.findall(r'<rect x="', icon)), 2)  # the two list lines
+        self.assertEqual(icon.count("<path "), 1)                 # the hull
+        self.assertIn('<g fill="#1d1d1f"', icon)
+        self.assertIn('rx="22" fill="#ffffff"', icon)             # shows on dark tab bars too
 
     def test_the_corner_mark_opens_the_credits(self):
         corner = re.search(r'<a class="corner" href="#credits" aria-label="Credits and copyright">(.*?)</a>', self.page, re.S).group(1)
