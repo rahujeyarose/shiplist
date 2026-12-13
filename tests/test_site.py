@@ -26,7 +26,7 @@ class Page(unittest.TestCase):
         self.assertNotIn("sort out before real users", self.page)
 
     def test_nothing_is_loaded_from_anywhere(self):
-        self.assertEqual(re.findall(r"<script[^>]+src=|<link[^>]+href=\"https?:|@import|url\(\s*['\"]?https?:", self.page), [])
+        self.assertEqual(re.findall(r"<script[^>]+src=|<link(?! rel=\"canonical\")[^>]+href=\"https?:|@import|url\(\s*['\"]?https?:", self.page), [])
 
     def test_the_wave_has_25_dots(self):
         self.assertIn("const DOTS = 25", self.page)
@@ -46,7 +46,8 @@ class Page(unittest.TestCase):
         self.assertNotIn("unsafe", policy)
         for tag in ("script", "style"):
             allowed = re.search(r"%s-src ([^;]+)" % tag, policy).group(1).split()
-            bodies = re.findall(r"<%s>(.*?)</%s>" % (tag, tag), self.page, re.S)
+            pages = [self.page, (ROOT / "site" / "404.html").read_text(encoding="utf-8")]
+            bodies = dict.fromkeys(b for page in pages for b in re.findall(r"<%s>(.*?)</%s>" % (tag, tag), page, re.S))
             hashes = ["'sha256-%s'" % base64.b64encode(hashlib.sha256(b.encode("utf-8")).digest()).decode() for b in bodies]
             self.assertEqual(allowed, hashes)
         self.assertIn("img-src 'self'", policy)
@@ -117,7 +118,7 @@ class Page(unittest.TestCase):
 
     def test_the_captions_work_without_a_mouse(self):
         self.assertIn('aria-live="polite"', self.page)
-        self.assertIn('tabindex="0"', self.page)
+        self.assertIn('setAttribute("tabindex", "0")', self.page)
         self.assertIn('"ArrowRight"', self.page)
         self.assertIn('"wheel"', self.page)
         self.assertNotIn("innerHTML", self.page)
@@ -163,7 +164,7 @@ class Page(unittest.TestCase):
 
     def test_the_graphs_match_the_rows(self):
         rows = re.findall(r'<li data-status="(\w+)">', self.page)
-        self.assertIn('stroke-dasharray="88 100"', self.page)
+        self.assertIn('stroke-dasharray="92 100"', self.page)
         for status in ("green", "orange", "red", "black", "na"):
             self.assertIn('data-count="%s">%d<' % (status, rows.count(status)), self.page)
         share = {"green": 1, "orange": 0.5, "red": 0, "black": 0}
@@ -250,7 +251,7 @@ class Page(unittest.TestCase):
         site = re.findall(r'<li data-status="(\w+)"><span class="what"><b>([^<]+)</b>', self.page)
         rows = re.findall(r"(?m)^\| \d+ \| ([^|]+?) \| \S+ (Green|Orange|Red|Black|N/A) \|", text)
         self.assertEqual(rows, [(name, {"na": "N/A"}.get(status, status.title())) for status, name in site])
-        self.assertIn("88/100", text)
+        self.assertIn("92/100", text)
         self.assertIn("(https://shiplist.si/#scorecard)", text)
 
     def test_the_readme_carries_the_credits(self):
@@ -267,6 +268,33 @@ class Page(unittest.TestCase):
 
     def test_scrolled_text_passes_under_a_solid_top_strip(self):
         self.assertIn('.report::before{content:"";position:fixed;z-index:1;top:0;left:0;right:0;height:68px;background:var(--bg)}', self.page)
+
+    def test_a_shared_link_shows_a_picture(self):
+        head = self.page.split("</head>")[0]
+        for tag in ('<meta property="og:image" content="https://shiplist.si/og.png">',
+                    '<meta property="og:url" content="https://shiplist.si/">',
+                    '<meta name="twitter:card" content="summary_large_image">',
+                    '<link rel="canonical" href="https://shiplist.si/">'):
+            self.assertIn(tag, head)
+        picture = (ROOT / "site" / "og.png").read_bytes()
+        self.assertEqual(picture[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual((int.from_bytes(picture[16:20], "big"), int.from_bytes(picture[20:24], "big")), (1200, 630))
+        self.assertLess(len(picture), 300000)  # some apps drop large pictures
+
+    def test_the_moon_button_only_shows_when_it_works(self):
+        self.assertRegex(self.page, r'<button type="button" aria-label="Dark mode" aria-pressed="false" hidden>')
+        self.assertIn("button[hidden]{display:none}", self.page)  # a display rule would otherwise beat hidden
+        self.assertIn("toggle.hidden = false", self.page)
+
+    def test_a_wrong_address_gets_our_own_page(self):
+        page = (ROOT / "site" / "404.html").read_text(encoding="utf-8")
+        for words in ('<html lang="en">', "<title>Page not found · shiplist</title>", "<h1>", 'href="/"'):
+            self.assertIn(words, page)
+
+    def test_the_www_address_goes_to_the_main_one(self):
+        config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
+        self.assertIn({"source": "/:path*", "has": [{"type": "host", "value": "www.shiplist.si"}],
+                       "destination": "https://shiplist.si/:path*", "permanent": True}, config["redirects"])
 
 
 if __name__ == "__main__":

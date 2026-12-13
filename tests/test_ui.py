@@ -147,6 +147,11 @@ class OurOwnSite(unittest.TestCase):
         self.assertEqual(len(got), 13, done.stdout + done.stderr)
         self.assertEqual(set(got.values()), {"Green"}, done.stdout)
 
+    def test_so_does_the_error_page(self):
+        done = run((ROOT / "site" / "404.html").as_uri())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("Orange", done.stdout.split("| # |")[1])
+
 
 def text(name):
     return (ROOT / name).read_text(encoding="utf-8")

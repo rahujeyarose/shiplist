@@ -15,7 +15,7 @@ Website: [shiplist.si](https://shiplist.si)
 
 Paste one prompt into your AI coding tool and get a score out of 100, with 25 touch-points marked 🟢 Green, 🟠 Orange, 🔴 Red or ⚫ Black.
 
-**[Get your scorecard](REPORT.md)** · [shiplist's own scorecard, 88/100](SCORECARD.md) · [An example for an app with accounts](SAMPLE-REPORT.md)
+**[Get your scorecard](REPORT.md)** · [shiplist's own scorecard, 92/100](SCORECARD.md) · [An example for an app with accounts](SAMPLE-REPORT.md)
 
 Each Red or Black comes with a prompt to fix it, and you can compare a new scorecard with an old one. In Claude Code, [install it as a skill](REPORT.md#easier-start-with-claude-code) and type `/shiplist`.
 

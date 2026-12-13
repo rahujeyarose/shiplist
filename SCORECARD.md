@@ -2,9 +2,9 @@
 
 shiplist run on its own website, as a sample. [See it on the site](https://shiplist.si/#scorecard), or [get your own scorecard](REPORT.md).
 
-**Score 88/100, based on 10 of 25 items. Fix before launch.**
+**Score 92/100, based on 10 of 25 items. Fix before launch.**
 
-🟢 Green 7 · 🟠 Orange 2 · 🔴 Red 1 · ⚫ Black 0 · ⚪ N/A 15
+🟢 Green 8 · 🟠 Orange 1 · 🔴 Red 1 · ⚫ Black 0 · ⚪ N/A 15
 
 Dated 11 December 2026. It is written by hand and does not update itself. Most items don't apply: the site is a single static page with no sign-in, database, forms, packages or AI.
 
@@ -32,7 +32,7 @@ Dated 11 December 2026. It is written by hand and does not update itself. Most i
 | 13 | Rate limiting | ⚪ N/A | – | No sign-in or costly endpoints |
 | 14 | Debug mode off | 🟢 Green | 3/3 | Static files only; a missing page showed no stack trace |
 | 15 | Dependencies updated | ⚪ N/A | – | No packages |
-| 16 | Error handling | 🟠 Orange | 1.5/3 | Without JavaScript the moon button does nothing |
+| 16 | Error handling | 🟢 Green | 3/3 | Run with JavaScript off: links and pages work, and nothing dead is offered |
 | 17 | Reset links expire | ⚪ N/A | – | No reset links |
 | 18 | CORS strict | 🟢 Green | 3/3 | Public, read-only, with no sign-in or cookies |
 | 19 | Prompt injection contained | ⚪ N/A | – | No AI |
