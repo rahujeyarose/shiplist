@@ -164,7 +164,7 @@ class Page(unittest.TestCase):
 
     def test_the_graphs_match_the_rows(self):
         rows = re.findall(r'<li data-status="(\w+)">', self.page)
-        self.assertIn('stroke-dasharray="92 100"', self.page)
+        self.assertIn('stroke-dasharray="97 100"', self.page)
         for status in ("green", "orange", "red", "black", "na"):
             self.assertIn('data-count="%s">%d<' % (status, rows.count(status)), self.page)
         share = {"green": 1, "orange": 0.5, "red": 0, "black": 0}
@@ -251,7 +251,7 @@ class Page(unittest.TestCase):
         site = re.findall(r'<li data-status="(\w+)"><span class="what"><b>([^<]+)</b>', self.page)
         rows = re.findall(r"(?m)^\| \d+ \| ([^|]+?) \| \S+ (Green|Orange|Red|Black|N/A) \|", text)
         self.assertEqual(rows, [(name, {"na": "N/A"}.get(status, status.title())) for status, name in site])
-        self.assertIn("92/100", text)
+        self.assertIn("97/100", text)
         self.assertIn("(https://shiplist.si/#scorecard)", text)
 
     def test_the_readme_carries_the_credits(self):
@@ -295,6 +295,24 @@ class Page(unittest.TestCase):
         config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
         self.assertIn({"source": "/:path*", "has": [{"type": "host", "value": "www.shiplist.si"}],
                        "destination": "https://shiplist.si/:path*", "permanent": True}, config["redirects"])
+
+    def test_the_verdict_and_score_follow_from_the_rows(self):
+        rows = re.findall(r'<li data-status="(\w+)">', self.page)
+        verdict = ("Do not launch" if "black" in rows else "Fix before launch" if "red" in rows
+                   else "Confirm the orange items first" if "orange" in rows else "Ready on these 25")
+        points = [6] * 10 + [3] * 10 + [2] * 5
+        share = {"green": 1, "orange": 0.5, "red": 0, "black": 0}
+        applies = [(w, share[r]) for w, r in zip(points, rows) if r != "na"]
+        score = int(100 * sum(w * x for w, x in applies) / sum(w for w, _ in applies) + 0.5)
+        self.assertIn('<p class="verdict">%s</p>' % verdict, self.page)
+        self.assertIn('<p class="score">%d<span>' % score, self.page)
+        card = (ROOT / "SCORECARD.md").read_text(encoding="utf-8")
+        self.assertIn("**Score %d/100, based on %d of 25 items. %s.**" % (score, len(applies), verdict), card)
+        self.assertIn("(SCORECARD.md)", self.readme)
+        self.assertIn("scorecard, %d/100]" % score, self.readme)
+
+    def test_the_monitoring_row_names_what_was_tried(self):
+        self.assertIn("A test alert reached the owner's inbox", self.page)
 
 
 if __name__ == "__main__":

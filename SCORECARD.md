@@ -2,11 +2,11 @@
 
 shiplist run on its own website, as a sample. [See it on the site](https://shiplist.si/#scorecard), or [get your own scorecard](REPORT.md).
 
-**Score 92/100, based on 10 of 25 items. Fix before launch.**
+**Score 97/100, based on 10 of 25 items. Confirm the orange items first.**
 
-🟢 Green 8 · 🟠 Orange 1 · 🔴 Red 1 · ⚫ Black 0 · ⚪ N/A 15
+🟢 Green 9 · 🟠 Orange 1 · 🔴 Red 0 · ⚫ Black 0 · ⚪ N/A 15
 
-Dated 11 December 2026. It is written by hand and does not update itself. Most items don't apply: the site is a single static page with no sign-in, database, forms, packages or AI.
+Dated 14 December 2026. It is written by hand and does not update itself. Most items don't apply: the site is a single static page with no sign-in, database, forms, packages or AI.
 
 ## Critical
 
@@ -45,7 +45,7 @@ Dated 11 December 2026. It is written by hand and does not update itself. Most i
 | 21 | Security headers | 🟢 Green | 2/2 | Present on the live site |
 | 22 | No unused packages | ⚪ N/A | – | No packages |
 | 23 | Queries indexed | ⚪ N/A | – | No database |
-| 24 | Logging and monitoring | 🔴 Red | 0/2 | No uptime check or alert was found |
+| 24 | Logging and monitoring | 🟢 Green | 2/2 | The page is loaded every five minutes from outside. A test alert reached the owner's inbox |
 | 25 | Rollback ready | 🟠 Orange | 1/2 | Earlier versions are kept, but rolling back has not been tried |
 
 ## UI, UX and accessibility
