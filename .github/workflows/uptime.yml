@@ -1,0 +1,61 @@
+# Loads the live site every five minutes. If it stops answering, this opens an issue
+# (GitHub emails the owner) and fails the run (GitHub emails that too). When the site
+# is back, the issue is closed. GitHub starts scheduled runs on a best-effort basis,
+# so an alert can be some minutes late, and it pauses them after 60 days with no
+# activity in the repository.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Address to load, to test the alert
+        default: https://shiplist.si/
+      words:
+        description: Words that must be on that page
+        default: Your app works. Is it ready to ship?
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Load the site, and raise or clear the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          URL: ${{ inputs.url || 'https://shiplist.si/' }}
+          WORDS: ${{ inputs.words || 'Your app works. Is it ready to ship?' }}
+        run: |
+          set +e
+          reason=$(python3 .github/scripts/uptime.py "$URL" "$WORDS")
+          status=$?
+          set -e
+          open=$(gh issue list --label uptime --state open --json number --jq '.[0].number // empty')
+          if [ "$status" -ne 0 ]; then
+            echo "$reason"
+            if [ -z "$open" ]; then
+              gh label create uptime --color d93f0b --description "The site stopped answering" 2>/dev/null || true
+              gh issue create --label uptime --title "Uptime alert: $URL is not answering" \
+                --body "$reason. This issue closes by itself when the site answers again."
+            fi
+            exit 1
+          fi
+          echo "$reason"
+          if [ -n "$open" ]; then
+            gh issue close "$open" --comment "The site is answering again."
+          fi
