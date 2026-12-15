@@ -127,11 +127,6 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("no such folder", err)
 
-    def test_later_stage_flags_say_so_instead_of_pretending(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            code, out, err = self.go(tmp, "--mobile")
-        self.assertIn("later stage", out + err)
-
     def test_help_names_every_subcommand(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -192,15 +187,15 @@ class Items(unittest.TestCase):
 
     def test_items_a_browser_can_partly_test_name_the_rows_that_do(self):
         counts = compare.item_counts()
-        self.assertEqual(counts["browser"], 3)
-        self.assertEqual(counts["later"], 3)
+        self.assertEqual(counts["rows"], 6)
+        self.assertEqual(counts["later"], 0)
         text = compare.render_list()
-        self.assertIn("It works on phones: partly tested in Chrome by U9, U10, R1-R5", text)
-        self.assertIn("Character encoding is correct: partly tested in Chrome by L2", text)
+        self.assertIn("It works on phones: partly tested by rows U9, U10, R1-R5", text)
+        self.assertIn("Character encoding is correct: partly tested by rows L2", text)
         source = (ROOT / "shiplist.py").read_text(encoding="utf-8")
         for section, group, title, link, how in compare.ITEMS:
             for row in how.get("rows", ()):
-                if row[0] in "URPWL" and "-" not in row:
+                if row[0] in "URPWLM" and "-" not in row:
                     self.assertRegex(source, r'"%s", "' % row, title)
 
     def test_the_list_command_prints_it(self):

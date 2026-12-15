@@ -101,6 +101,36 @@ python3 shiplist/shiplist.py ui https://your-site.example --lang en,ar,de
 
 These are layout, encoding and markup tests. They cannot judge whether a translation is right, whether an arrow or icon should be flipped, or how Chrome compares with Safari for a given script.
 
+## Mobile apps and installable web apps (optional)
+
+Add `--mobile`. With `run PROJECT --mobile` it reads the project's source and config for React Native, Expo, Flutter, native Android and native iOS. It never runs the app. Add `--url` and it also tests the web app side in Chrome on a phone-sized screen. `ui ADDRESS --mobile` runs only that web app side.
+
+```bash
+python3 shiplist/shiplist.py run ./my-app --mobile
+python3 shiplist/shiplist.py run ./my-app --mobile --url https://your-site.example
+```
+
+| # | Check | Passes when |
+|---|---|---|
+| M1 | Tokens are in secure device storage | No token, password or secret is written to AsyncStorage, shared preferences, UserDefaults or MMKV |
+| M2 | Only needed permissions are requested | Never green when a sensitive permission is asked for: it lists them so you can confirm each one |
+| M3 | Deep links are treated as untrusted | Never green when links are declared: it lists them so you can check every parameter |
+| M4 | Traffic is encrypted | Cleartext traffic and App Transport Security exceptions are off, and no code calls an http:// address |
+| M5 | Android build is not debuggable and not exposed | Not debuggable, backups off, and nothing exported without a reason |
+| M6 | Touch targets meet Material 48dp and Human Interface 44pt | Styled buttons in React Native and Android layouts are big enough |
+| M7 | Controls and images have accessibility labels | Buttons and images in React Native, Flutter and Android layouts are labelled or marked decorative |
+| M8 | Text scales with the system font size | Nothing turns off font scaling, and Android text uses sp |
+| M9 | Safe areas and the keyboard are handled | React Native and Flutter code handles safe areas, and text inputs sit inside a keyboard-avoiding view |
+| M10 | Web app manifest makes it installable | Name, start_url, display and working 192 and 512 icons (needs `--url`) |
+| M11 | Service worker keeps it working offline | The page still loads with the network switched off (needs `--url`) |
+| M12 | Phone meta tags are set | width=device-width viewport, theme-color and apple-touch-icon (needs `--url`) |
+| M13 | Phone controls follow Material and Human Interface sizes | Targets are at least 44px and inputs at least 16px so iOS does not zoom (needs `--url`) |
+| M14 | Navigation and back behaviour follow the platform | Needs a person |
+| M15 | A screen reader works on a real phone | Needs a person |
+| M16 | Tested on real small and large devices | Needs a person |
+
+Native and cross-platform apps are read, not run, so a rule is only as good as what shows up in the source. Rows say Not tested when the platform they read is not in the project, and N/A when there is no mobile code at all.
+
 ## Check the rest by hand
 
 | # | Check | Passes when |

@@ -21,6 +21,7 @@ import base64
 import collections
 import fnmatch
 import json
+import xml.etree.ElementTree as ET
 import math
 import os
 import re
@@ -1365,9 +1366,9 @@ ITEMS = [
     ('ship', 'AI features', 'Only necessary user data goes to the AI', 'topics/11-ai-features.md#only-necessary-user-data-goes-to-the-ai', {}),
     ('ship', 'Privacy', 'There is an honest privacy notice', 'topics/12-privacy.md#there-is-an-honest-privacy-notice', {}),
     ('ship', 'Privacy', 'People can have their data deleted', 'topics/12-privacy.md#people-can-have-their-data-deleted', {}),
-    ('ship', 'Mobile apps', 'Tokens are in secure device storage', 'topics/13-mobile.md#tokens-are-in-secure-device-storage', {'stage': 5}),
-    ('ship', 'Mobile apps', 'Only needed permissions are requested', 'topics/13-mobile.md#only-needed-permissions-are-requested', {'stage': 5}),
-    ('ship', 'Mobile apps', 'Deep links are treated as untrusted', 'topics/13-mobile.md#deep-links-are-treated-as-untrusted', {'stage': 5}),
+    ('ship', 'Mobile apps', 'Tokens are in secure device storage', 'topics/13-mobile.md#tokens-are-in-secure-device-storage', {'rows': ('M1',)}),
+    ('ship', 'Mobile apps', 'Only needed permissions are requested', 'topics/13-mobile.md#only-needed-permissions-are-requested', {'rows': ('M2',)}),
+    ('ship', 'Mobile apps', 'Deep links are treated as untrusted', 'topics/13-mobile.md#deep-links-are-treated-as-untrusted', {'rows': ('M3',)}),
     ('ship', 'Mobile apps', 'Releases can be limited and switched off', 'topics/13-mobile.md#releases-can-be-limited-and-switched-off', {}),
     ('ship', 'Mobile apps', 'Old app versions keep working', 'topics/13-mobile.md#old-app-versions-keep-working', {}),
     ('ship', 'Mobile apps', 'Weak signal and offline are handled', 'topics/13-mobile.md#weak-signal-and-offline-are-handled', {}),
@@ -1420,7 +1421,7 @@ def item_label(how):
     if by & PARTLY:
         return "partly"
     if how.get("rows"):
-        return "browser"
+        return "rows"
     if how.get("stage"):
         return "later"
     return "human"
@@ -1428,17 +1429,16 @@ def item_label(how):
 
 def item_counts():
     counts = collections.Counter(item_label(i[4]) for i in ITEMS)
-    return {k: counts.get(k, 0) for k in ("automated", "partly", "browser", "later", "human")}
+    return {k: counts.get(k, 0) for k in ("automated", "partly", "rows", "later", "human")}
 
 
 def render_list():
     counts = item_counts()
     out = ["# The 98 items", "",
            "%d of 98 are tested by a program, %d partly (it can find problems but cannot clear them), "
-           "%d partly in Chrome (the UI, design, WCAG and language rows), %d arrive in later stages, "
-           "%d need a human." % (counts["automated"], counts["partly"], counts["browser"], counts["later"],
-                                 counts["human"]), ""]
-    words = {"automated": "tested by #%s", "partly": "partly tested by #%s", "browser": "partly tested in Chrome by %s", "later": "stage %s, not built yet",
+           "%d partly by the optional rows (UI, design, WCAG, language and mobile), "
+           "%d need a human." % (counts["automated"], counts["partly"], counts["rows"], counts["human"]), ""]
+    words = {"automated": "tested by #%s", "partly": "partly tested by #%s", "rows": "partly tested by rows %s", "later": "stage %s, not built yet",
              "human": "needs a human"}
     section = group = None
     for sec, grp, title, link, how in ITEMS:
@@ -1449,7 +1449,7 @@ def render_list():
             out += ["", "**%s**" % grp]
             group = grp
         label = item_label(how)
-        arg = (", ".join(how["rows"]) if label == "browser" else
+        arg = (", ".join(how["rows"]) if label == "rows" else
                ",".join(str(n) for n in how.get("by", ())) if label in ("automated", "partly") else how.get("stage"))
         out.append("- %s: %s" % (title, words[label] % arg if "%s" in words[label] else words[label]))
     return "\n".join(out)
@@ -1917,7 +1917,7 @@ UI_MARK = {"green": "🟢 Green", "orange": "🟠 Orange", "red": "🔴 Red", "n
            "human": "🧑 Needs a human"}
 
 
-def render_ui(address, rows, design=(), wcag=(), langs=()):
+def render_ui(address, rows, design=(), wcag=(), langs=(), mobile=()):
     count = collections.Counter(r[2] for r in list(rows) + list(design))
     out = ["# Shiplist UI and design: %s" % address, "",
            "%s %d · %s %d · %s %d · %s %d" % (UI_MARK["green"], count["green"], UI_MARK["orange"], count["orange"],
@@ -1931,6 +1931,8 @@ def render_ui(address, rows, design=(), wcag=(), langs=()):
         out += ["", render_wcag(wcag)]
     if langs:
         out += ["", render_langs(langs)]
+    if mobile:
+        out += ["", render_mobile(mobile)]
     out += ["", "Tested in Chrome only. The rest needs a person: see UI.md."]
     return "\n".join(out)
 
@@ -1966,13 +1968,14 @@ def cmd_ui(args):
         design = design_rows(browser, address)
         wcag = wcag_rows(browser, address) if args.wcag else []
         said = lang_rows(browser, address, langs) if langs else []
+        phone = mobile_web_rows(browser, address) + mobile_human_rows() if args.mobile else []
     except ChromeError as e:
         print(str(e), file=sys.stderr)
         return 2
     finally:
         browser.close()
-    print(render_ui(address, rows, design, wcag, said))
-    return 1 if any(r[2] == "red" for r in rows + design + wcag + said) else 0
+    print(render_ui(address, rows, design, wcag, said, phone))
+    return 1 if any(r[2] == "red" for r in rows + design + wcag + said + phone) else 0
 
 
 # ---------------------------------------------------------------- 15. Responsiveness (R) and light/dark polarity (P)
@@ -2541,6 +2544,419 @@ def lang_rows(browser, address, langs):
     return rows
 
 
+# ---------------------------------------------------------------- 18. Mobile rows (M), optional
+
+MOBILE_SKIP = NOT_SOURCE | {"Pods", "DerivedData", ".gradle", ".dart_tool", ".expo", "intermediates", "generated", ".idea"}
+MOBILE_CODE = (".js", ".jsx", ".ts", ".tsx", ".dart", ".kt", ".java", ".swift", ".m", ".mm")
+MOBILE_NAMES = {"package.json", "app.json", "app.config.json", "pubspec.yaml", "Info.plist", "Podfile", "project.pbxproj"}
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
+DANGEROUS_PERMISSIONS = {
+    "READ_SMS", "RECEIVE_SMS", "SEND_SMS", "READ_CALL_LOG", "WRITE_CALL_LOG", "READ_CONTACTS", "WRITE_CONTACTS",
+    "ACCESS_BACKGROUND_LOCATION", "ACCESS_FINE_LOCATION", "RECORD_AUDIO", "CAMERA", "READ_EXTERNAL_STORAGE",
+    "WRITE_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW", "READ_PHONE_STATE", "READ_CALENDAR",
+    "BODY_SENSORS", "GET_ACCOUNTS", "REQUEST_INSTALL_PACKAGES", "QUERY_ALL_PACKAGES"}
+SECRET_WORD = r"(?:token|jwt|secret|password|passwd|auth|session|refresh|credential)"
+INSECURE_STORES = (
+    (r"AsyncStorage\.setItem\(\s*[\"'`][^\"'`]*" + SECRET_WORD, "AsyncStorage"),
+    (r"\b\w*(?:prefs|preferences)\w*\.(?:setString|putString|setStringList)\(\s*[\"'][^\"']*" + SECRET_WORD, "shared preferences"),
+    (r"\.putString\(\s*\"[^\"]*" + SECRET_WORD, "SharedPreferences"),
+    (r"UserDefaults[\w.]*\.set\([^)]*forKey:\s*\"[^\"]*" + SECRET_WORD, "UserDefaults"),
+    (r"\bMMKV\b[\w.]*\.set\(\s*[\"'][^\"']*" + SECRET_WORD, "MMKV"))
+SECURE_STORES = re.compile(r"expo-secure-store|react-native-keychain|flutter_secure_storage|EncryptedSharedPreferences|"
+                           r"SecItemAdd|KeychainWrapper|androidx\.security\.crypto", re.I)
+LOCAL_URL = r"(?!localhost|127\.|10\.0\.2\.2|0\.0\.0\.0|schemas\.|www\.w3\.org|ns\.adobe|www\.apple\.com|ns\.)"
+MOBILE_NAME = {
+    "M1": "Tokens are in secure device storage", "M2": "Only needed permissions are requested",
+    "M3": "Deep links are treated as untrusted", "M4": "Traffic is encrypted",
+    "M5": "Android build is not debuggable and not exposed", "M6": "Touch targets meet Material 48dp and Human Interface 44pt",
+    "M7": "Controls and images have accessibility labels", "M8": "Text scales with the system font size",
+    "M9": "Safe areas and the keyboard are handled"}
+MOBILE_HUMAN = (("M14", "Navigation and back behaviour follow the platform",
+                 "Android follows Material 3 (back, bottom navigation) and iOS follows the Human Interface Guidelines (swipe back, tab bar)"),
+                ("M15", "A screen reader works on a real phone", "TalkBack on Android and VoiceOver on iOS can finish the main task"),
+                ("M16", "Tested on real small and large devices", "A small phone, a large phone and a tablet have been tried"))
+
+
+def mobile_files(project):
+    """[(relative path, text)] for mobile source, manifests and config. Dependencies, build output and tests are skipped."""
+    out = []
+    for path, name in _walk_files(project, MOBILE_SKIP):
+        rel = os.path.relpath(path, str(project)).replace(os.sep, "/")
+        if not (name.endswith(MOBILE_CODE + (".xml", ".plist")) or name in MOBILE_NAMES) or TESTISH.search(rel):
+            continue
+        try:
+            if os.path.getsize(path) > CORPUS_CAP:
+                continue
+        except OSError:
+            continue
+        out.append((rel, _read(path)))
+        if len(out) >= 6000:
+            break
+    return out
+
+
+def detect_mobile(project):
+    """Which kinds of mobile app a folder holds: react-native, expo, flutter, android, ios."""
+    kinds = set()
+    for rel, text in mobile_files(project):
+        name = rel.rsplit("/", 1)[-1]
+        if name == "package.json" and re.search(r'"react-native"\s*:', text):
+            kinds.add("react-native")
+        if name in ("package.json", "app.json") and re.search(r'"expo"\s*:', text):
+            kinds.update({"expo", "react-native"})
+        if name == "pubspec.yaml" and re.search(r"sdk:\s*flutter", text):
+            kinds.add("flutter")
+        if name == "AndroidManifest.xml" or (name.startswith("build.gradle") and "com.android" in text):
+            kinds.add("android")
+        if name in ("Info.plist", "project.pbxproj", "Podfile"):
+            kinds.add("ios")
+    return kinds
+
+
+def _calls(text, name):
+    """The text inside each call of name(...), with the brackets matched."""
+    for m in re.finditer(r"\b%s\(" % re.escape(name), text):
+        depth, i = 1, m.end()
+        while i < len(text) and depth:
+            depth += (text[i] == "(") - (text[i] == ")")
+            i += 1
+        yield text[m.end():i - 1]
+
+
+def _manifests(files):
+    for rel, text in files:
+        if rel.endswith("AndroidManifest.xml"):
+            try:
+                yield rel, ET.fromstring(text)
+            except ET.ParseError:
+                continue
+
+
+def _android(el, name):
+    return el.get(ANDROID_NS + name)
+
+
+def _json_text(text):
+    try:
+        return json.loads(text)
+    except ValueError:
+        return {}
+
+
+def mobile_source_rows(project):
+    """M1-M9 from the app's source and config. Nothing is run."""
+    kinds = detect_mobile(project)
+    if not kinds:
+        return [(k, n, "na", "No mobile app code found in this folder") for k, n in MOBILE_NAME.items()]
+    files = mobile_files(project)
+    code = [(p, t) for p, t in files if p.endswith(MOBILE_CODE)]
+    layouts = [(p, t) for p, t in files if p.endswith(".xml") and "/layout" in p]
+    plists = [(p, t) for p, t in files if p.endswith("Info.plist")]
+    manifests = list(_manifests(files))
+    rn, flutter = "react-native" in kinds, "flutter" in kinds
+    rows = []
+
+    def add(key, status, evidence):
+        rows.append((key, MOBILE_NAME[key], status, evidence))
+
+    found = []
+    for path, text in code:
+        for pattern, label in INSECURE_STORES:
+            if re.search(pattern, text, re.I):
+                found.append("%s keeps a secret in %s" % (path, label))
+    safe = any(SECURE_STORES.search(t) for p, t in files)
+    add("M1", "red" if found else "green", _few(found) if found else
+        "Nothing secret goes in plain storage" + (", secure storage is used" if safe else ""))
+
+    asked = []
+    for rel, root in manifests:
+        asked += [(_android(p, "name") or "").split(".")[-1] for p in root.findall("uses-permission")]
+    for rel, text in files:
+        if rel.rsplit("/", 1)[-1] in ("app.json", "app.config.json"):
+            asked += re.findall(r'"(?:android\.permission\.)?([A-Z_]{4,})"', text)
+    asked = [p for p in dict.fromkeys(asked) if p in DANGEROUS_PERMISSIONS]
+    for rel, text in plists:
+        asked += ["iOS " + k[2:-16] for k in dict.fromkeys(re.findall(r"<key>(NS\w+UsageDescription)</key>", text))]
+    add("M2", "orange" if asked else "green", (_few(asked) + ": check each one is needed") if asked
+        else "No sensitive permissions are requested")
+
+    links = []
+    for rel, root in manifests:
+        for flt in root.iter("intent-filter"):
+            cats = {_android(c, "name") for c in flt.findall("category")}
+            if "android.intent.category.BROWSABLE" not in cats:
+                continue
+            for data in flt.findall("data"):
+                scheme = _android(data, "scheme")
+                if scheme in ("http", "https") and _android(flt, "autoVerify") != "true":
+                    links.append("%s links without autoVerify" % scheme)
+                elif scheme:
+                    links.append("%s:// (Android)" % scheme)
+    for rel, text in plists:
+        for block in re.findall(r"<key>CFBundleURLSchemes</key>\s*<array>(.*?)</array>", text, re.S):
+            links += ["%s:// (iOS)" % s for s in re.findall(r"<string>([^<]+)</string>", block)]
+    for rel, text in files:
+        if rel.rsplit("/", 1)[-1] in ("app.json", "app.config.json"):
+            scheme = (_json_text(text).get("expo") or {}).get("scheme")
+            if scheme:
+                links.append("%s:// (Expo)" % scheme)
+    if any(re.search(r"Linking\.(?:addEventListener|getInitialURL)|\b(?:uni_links|app_links)\b", t) for p, t in code):
+        links.append("the code reads incoming links")
+    links = list(dict.fromkeys(links))
+    add("M3", "orange" if links else "green", (_few(links) + ": check every parameter before using it") if links
+        else "No deep links are declared")
+
+    config = []
+    for rel, root in manifests:
+        app = root.find("application")
+        if app is not None and _android(app, "usesCleartextTraffic") == "true":
+            config.append("cleartext traffic allowed in " + rel.rsplit("/", 1)[-1])
+    for rel, text in plists:
+        if re.search(r"<key>NSAllowsArbitraryLoads</key>\s*<true\s*/>", text):
+            config.append("App Transport Security is off in Info.plist")
+    urls = []
+    for path, text in code + [(p, t) for p, t in files if p.endswith("app.json")]:
+        for m in re.finditer(r"http://" + LOCAL_URL + r"[\w.-]+\.[a-z]{2,}[^\s\"'`)]*", text):
+            urls.append("%s in %s" % (m.group(0)[:30], path))
+    add("M4", "red" if config else ("orange" if urls else "green"),
+        _few(config + urls) if config or urls else "Every address in the code uses https")
+
+    if not manifests:
+        add("M5", "na", "No AndroidManifest.xml, so no Android build to check")
+    else:
+        bad, loose = [], []
+        for rel, root in manifests:
+            app = root.find("application")
+            if app is None:
+                continue
+            if _android(app, "debuggable") == "true":
+                bad.append("android:debuggable is true")
+            if _android(app, "allowBackup") in (None, "true"):
+                loose.append("backups are allowed")
+            for comp in app:
+                if comp.tag not in ("activity", "activity-alias", "service", "receiver", "provider"):
+                    continue
+                if _android(comp, "exported") != "true" or _android(comp, "permission"):
+                    continue
+                cats = {_android(c, "name") for f in comp.findall("intent-filter") for c in f.findall("category")}
+                if cats & {"android.intent.category.LAUNCHER", "android.intent.category.BROWSABLE"}:
+                    continue
+                loose.append("%s %s is exported" % (comp.tag, _android(comp, "name") or ""))
+        add("M5", "red" if bad else ("orange" if loose else "green"),
+            _few(bad + loose) if bad or loose else "Not debuggable, backups off, nothing exported without a reason")
+
+    small = []
+    if rn or "expo" in kinds:
+        for path, text in code:
+            if not path.endswith((".js", ".jsx", ".ts", ".tsx")):
+                continue
+            for m in re.finditer(r"(\w+)\s*:\s*\{([^{}]*)\}", text):
+                if not re.search(r"btn|button|touch|tap|icon|fab|close|pressable|checkbox", m.group(1), re.I):
+                    continue
+                dims = [float(d) for d in re.findall(r"(?:^|[,\s])(?:width|height|minWidth|minHeight)\s*:\s*(\d+(?:\.\d+)?)\s*(?:,|$)", m.group(2))]
+                if dims and min(dims) < 44:
+                    small.append("%s is %gpt in %s" % (m.group(1), min(dims), path))
+    for path, text in layouts:
+        for m in re.finditer(r"<(ImageButton|Button|CheckBox|Switch|RadioButton)\b([^>]*)>", text):
+            dims = [float(d) for d in re.findall(r'android:(?:layout_width|layout_height|minWidth|minHeight)="(\d+(?:\.\d+)?)dp"', m.group(2))]
+            if dims and min(dims) < 48:
+                small.append("%s is %gdp in %s" % (m.group(1), min(dims), path.rsplit("/", 1)[-1]))
+    if small:
+        add("M6", "orange", _few(small) + ": needs 44 on iOS, 48 on Android")
+    elif rn or "expo" in kinds or layouts:
+        add("M6", "green", "Sized controls are at least 44pt and 48dp")
+    else:
+        add("M6", "untested", "Reads React Native styles and Android layouts only")
+
+    unlabelled = []
+    for path, text in code:
+        if path.endswith((".js", ".jsx", ".ts", ".tsx")) and re.search(r"<(?:Touchable\w*|Pressable|Image)\b", text):
+            count = 0
+
+            def touch(m):
+                nonlocal count
+                if not re.search(r"accessibilityLabel|aria-label|accessible\b", m.group(2)) and "<Text" not in m.group(3):
+                    count += 1
+                return ""
+            rest = re.sub(r"<(Touchable\w*|Pressable)\b((?:=>|[^>])*)>(.*?)</\1>", touch, text, flags=re.S)
+            for m in re.finditer(r"<Image\b((?:=>|[^>])*)>", rest):
+                if not re.search(r"accessibilityLabel|aria-label|accessible\b|alt=", m.group(1)):
+                    count += 1
+            if count:
+                unlabelled.append("%s: %d without a label" % (path, count))
+        if path.endswith(".dart"):
+            count = sum(1 for body in _calls(text, "IconButton") if "tooltip" not in body and "semanticLabel" not in body)
+            count += sum(1 for name in ("Image.asset", "Image.network") for body in _calls(text, name)
+                         if "semanticLabel" not in body and "excludeFromSemantics" not in body)
+            if count:
+                unlabelled.append("%s: %d without a label" % (path, count))
+    for path, text in layouts:
+        count = sum(1 for m in re.finditer(r"<(ImageView|ImageButton)\b([^>]*)>", text)
+                    if "contentDescription" not in m.group(2) and 'importantForAccessibility="no"' not in m.group(2))
+        if count:
+            unlabelled.append("%s: %d without a label" % (path, count))
+    if unlabelled:
+        add("M7", "orange", _few(unlabelled))
+    elif rn or "expo" in kinds or flutter or layouts:
+        add("M7", "green", "Every button and image is labelled or marked decorative")
+    else:
+        add("M7", "untested", "Reads React Native, Flutter and Android layouts only")
+
+    fixed = []
+    for path, text in code:
+        if re.search(r"allowFontScaling\s*=\s*\{\s*false\s*\}|allowFontScaling\s*:\s*false|maxFontSizeMultiplier\s*=\s*\{\s*1\s*\}", text):
+            fixed.append("allowFontScaling is off in " + path)
+        if re.search(r"textScaleFactor\s*:\s*1(?:\.0)?\b|TextScaler\.noScaling|TextScaler\.linear\(\s*1(?:\.0)?\s*\)", text):
+            fixed.append("text scale is fixed in " + path)
+    for path, text in layouts:
+        if re.search(r'android:textSize="\d+(?:\.\d+)?(?:dp|px)"', text):
+            fixed.append("text size in dp, not sp, in " + path.rsplit("/", 1)[-1])
+    add("M8", "orange" if fixed else "green", _few(fixed) if fixed else "Nothing stops text following the system font size")
+
+    gaps = []
+    if rn or "expo" in kinds:
+        alltext = "\n".join(t for p, t in files)
+        if re.search(r"<TextInput\b", alltext) and "KeyboardAvoidingView" not in alltext:
+            gaps.append("TextInput without KeyboardAvoidingView")
+        if not re.search(r"SafeAreaView|safe-area-context|useSafeAreaInsets", alltext):
+            gaps.append("no safe-area handling")
+    if flutter and not any("SafeArea" in t for p, t in code):
+        gaps.append("no SafeArea in the Flutter code")
+    if gaps:
+        add("M9", "orange", _few(gaps))
+    elif rn or "expo" in kinds or flutter:
+        add("M9", "green", "Safe areas and the keyboard are handled")
+    else:
+        add("M9", "na", "Reads React Native, Expo and Flutter source only")
+    return rows
+
+
+MOBILE_PROBE = r"""async () => {
+  const sh = __shiplist;
+  const abs = (u, base) => new URL(u, base).href;
+  const link = document.querySelector("link[rel~=manifest]");
+  let manifest = null, error = "", icons = [];
+  if (link) {
+    try { manifest = await (await fetch(link.href)).json(); } catch (e) { error = String(e).slice(0, 60); }
+    if (manifest && Array.isArray(manifest.icons)) {
+      for (const icon of manifest.icons.slice(0, 8)) {
+        let ok = false;
+        try { ok = (await fetch(abs(icon.src, link.href))).ok; } catch (e) {}
+        icons.push({ src: icon.src, sizes: icon.sizes || "", purpose: icon.purpose || "any", ok });
+      }
+    }
+  }
+  let worker = false;
+  try {  // a file:// page has no service workers and throws here
+    if ("serviceWorker" in navigator) {
+      for (let i = 0; i < 10 && !worker; i++) {
+        worker = !!(await navigator.serviceWorker.getRegistration());
+        if (!worker) await new Promise((r) => setTimeout(r, 200));
+      }
+      if (worker) await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 4000))]);
+    }
+  } catch (e) { worker = false; }
+  const viewport = document.querySelector('meta[name="viewport"]')?.content || "";
+  const targets = [...document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button]")]
+    .filter((el) => {
+      const inText = getComputedStyle(el).display === "inline" && el.parentElement.textContent.trim().length > el.textContent.trim().length;
+      return sh.seen(el) && !inText;
+    });
+  return {
+    link: !!link, manifest, error, icons, worker,
+    viewport, theme: !!document.querySelector('meta[name="theme-color"]'),
+    apple: !!document.querySelector('link[rel="apple-touch-icon"],link[rel="apple-touch-icon-precomposed"]'),
+    small: targets.filter((el) => { const r = el.getBoundingClientRect(); return Math.min(r.width, r.height) < 44; })
+      .map((el) => { const r = el.getBoundingClientRect(); return sh.label(el) + " is " + Math.round(Math.min(r.width, r.height)) + "px"; }),
+    zoom: targets.filter((el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && parseFloat(getComputedStyle(el).fontSize) < 16)
+      .map((el) => sh.label(el) + " text is " + parseFloat(getComputedStyle(el).fontSize) + "px, under 16px"),
+  };
+}"""
+
+OFFLINE_ON = {"offline": True, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
+OFFLINE_OFF = {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
+
+
+def mobile_web_rows(browser, address):
+    """M10-M13: the web app side of mobile, tested in Chrome on a phone-sized screen."""
+    rows = []
+    browser.open(address, screen=PHONE)
+    browser.call(UI_HELPERS)
+    probe = browser.call(MOBILE_PROBE)
+
+    if not probe["link"]:
+        rows.append(("M10", "Web app manifest makes it installable", "orange",
+                     "No web app manifest, so the site cannot be installed"))
+    elif not probe["manifest"]:
+        rows.append(("M10", "Web app manifest makes it installable", "red", "The manifest could not be read: " + probe["error"]))
+    else:
+        m, gaps = probe["manifest"], []
+        if not (m.get("name") or m.get("short_name")):
+            gaps.append("no name")
+        if not m.get("start_url"):
+            gaps.append("no start_url")
+        if m.get("display") not in ("standalone", "fullscreen", "minimal-ui"):
+            gaps.append("display is not standalone")
+        sizes = " ".join(i["sizes"] for i in probe["icons"] if i["ok"])
+        for want in ("192x192", "512x512"):
+            if want not in sizes:
+                gaps.append("no working %spx icon" % want.split("x")[0])
+        rows.append(("M10", "Web app manifest makes it installable", "red" if gaps else "green",
+                     "The manifest " + _few(gaps) if gaps else "Name, start_url, display and 192 and 512 icons are in place"))
+
+    if not probe["worker"]:
+        rows.append(("M11", "Service worker keeps it working offline", "orange",
+                     "No service worker is registered, so nothing works offline"))
+    else:
+        works, why = False, "the page did not load offline"
+        try:
+            browser.send("Network.emulateNetworkConditions", OFFLINE_ON)
+            browser._loaded = False
+            out = browser.send("Page.navigate", {"url": address})
+            if not out.get("errorText"):
+                browser.pump(8, until=lambda: browser._loaded)
+                text = browser.evaluate("document.body ? document.body.innerText.trim().length : 0")
+                works = bool(text)
+        except ChromeError as e:
+            why = str(e)
+        finally:
+            try:
+                browser.send("Network.emulateNetworkConditions", OFFLINE_OFF)
+            except ChromeError:
+                pass
+        rows.append(("M11", "Service worker keeps it working offline", "green" if works else "red",
+                     "The page loads with the network off" if works else "A service worker exists but " + why))
+
+    gaps = []
+    if not re.search(r"width\s*=\s*device-width", probe["viewport"]):
+        gaps.append("viewport is not width=device-width")
+    if not probe["theme"]:
+        gaps.append("no theme-color")
+    if not probe["apple"]:
+        gaps.append("no apple-touch-icon")
+    rows.append(("M12", "Phone meta tags are set", "orange" if gaps else "green",
+                 _few(gaps) if gaps else "Viewport, theme-color and apple-touch-icon are set"))
+
+    problems = probe["small"] + probe["zoom"]
+    rows.append(("M13", "Phone controls follow Material and Human Interface sizes", "orange" if problems else "green",
+                 _few(problems) + ": 44px on iOS, 48px on Android" if problems
+                 else "Targets are 44px or more and inputs are 16px or more"))
+    return rows
+
+
+def mobile_human_rows():
+    return [(k, n, "human", "Needs a person: " + p) for k, n, p in MOBILE_HUMAN]
+
+
+def render_mobile(rows, note=""):
+    out = ["## Mobile (optional)", "", "| # | Test | Result | Evidence |", "|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in rows]
+    if note:
+        out += ["", note]
+    out += ["", "Apps are read as source and config, never run. Web apps are tested in Chrome. A real device is still needed."]
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- 11. Compare two scorecards
 
 # | number | touch-point | status | ...
@@ -2620,9 +3036,6 @@ def cmd_run(args):
     if not os.path.isdir(args.project):
         print("shiplist.py: error: no such folder: " + args.project, file=sys.stderr)
         return 2
-    for flag in ("mobile",):
-        if getattr(args, flag):
-            print("--%s arrives in a later stage and is not run yet." % flag)
     langs = []
     if args.lang:
         try:
@@ -2647,7 +3060,10 @@ def cmd_run(args):
         if prompts:
             text += "\n\n" + prompts
     code = exit_code(results)
-    if wcag_wanted or langs:
+    mobile = []
+    if args.mobile:
+        mobile = mobile_source_rows(args.project)
+    if wcag_wanted or langs or (args.mobile and args.url):
         wcag, said = [], []
         browser = Browser()
         try:
@@ -2656,6 +3072,8 @@ def cmd_run(args):
                 wcag = wcag_rows(browser, args.url)
             if langs:
                 said = lang_rows(browser, args.url, langs)
+            if args.mobile and args.url:
+                mobile += mobile_web_rows(browser, args.url)
         except ChromeError as e:
             print(str(e), file=sys.stderr)
         finally:
@@ -2666,6 +3084,13 @@ def cmd_run(args):
             if said:
                 text += "\n\n" + render_langs(said)
         if any(r[2] == "red" for r in wcag + said):
+            code = code or 1
+    if mobile:
+        mobile += mobile_human_rows()
+        if not args.json:
+            text += "\n\n" + render_mobile(mobile, "" if args.url else
+                                          "The web app rows (M10 to M13) need --url, so they were not run.")
+        if any(r[2] == "red" for r in mobile):
             code = code or 1
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
@@ -2688,13 +3113,14 @@ def build_parser():
                       help="do not look packages up on osv.dev (only names and versions are ever sent there)")
     run_.add_argument("--json", action="store_true", help="print JSON instead of the table")
     run_.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows in Chrome (needs --url)")
-    run_.add_argument("--mobile", action="store_true", help="mobile app tests (later stage)")
+    run_.add_argument("--mobile", action="store_true", help="mobile rows: reads React Native, Expo, Flutter, Android and iOS source; with --url also tests the web app")
     run_.add_argument("--lang", help="also test these languages in Chrome, e.g. en,ar,de (needs --url)")
     run_.set_defaults(func=cmd_run)
     ui = sub.add_parser("ui", help="open a page in Chrome and test how it looks and behaves")
     ui.add_argument("address", help="http(s):// address, or file:// for a local page")
     ui.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows")
     ui.add_argument("--lang", help="also test these languages, for example en,ar,de")
+    ui.add_argument("--mobile", action="store_true", help="also run the phone and installable web app rows")
     ui.set_defaults(func=cmd_ui)
     lst = sub.add_parser("list", help="the 98 items and which ones a program tests")
     lst.set_defaults(func=cmd_list)
