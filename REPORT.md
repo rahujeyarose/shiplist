@@ -114,7 +114,7 @@ SCORECARD
 Save each scorecard as a text file. Then see what improved and what slipped:
 
 ```bash
-python3 ~/.claude/skills/shiplist/compare.py scorecard-before.md scorecard-after.md
+python3 ~/.claude/skills/shiplist/shiplist.py compare scorecard-before.md scorecard-after.md
 ```
 
 If you cloned shiplist somewhere else, use that folder. It also compares two saved scan results. The score it shows is worked out from the colours.

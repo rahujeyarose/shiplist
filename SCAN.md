@@ -1,73 +1,67 @@
 # Run the scan
 
-The [scorecard](REPORT.md) is an AI reading your code. This script runs real tests for six of its touch-points.
+The [scorecard](REPORT.md) is an AI reading your code. `shiplist.py` is one file that runs real tests for it, with nothing to install except Python 3.9 or newer.
+
+Optional: the [UI, UX and accessibility check](UI.md) tests how your app feels to use.
+
+## What it tests
 
 | # | Touch-point | How it is tested |
 |---|---|---|
-| 1 | API keys hidden | [Gitleaks](https://github.com/gitleaks/gitleaks) on your built app |
-| 8 | Git history clean | Gitleaks on your whole git history |
+| 1 | API keys hidden | Known key formats in your built app, or in your source if you give no build |
+| 2 | Environment variables safe | `.env` files tracked by git, and secret-sounding variables with a public prefix |
+| 4 | Admin routes protected | Opens common admin addresses on your live site as a stranger |
+| 6 | SQL and query injection | Queries built by joining strings |
+| 7 | Database secured | Row-level security in Supabase migrations |
+| 8 | Git history clean | The same key formats, in every commit ever made |
 | 9 | No exposed files | Asks your live site for `.env`, `.git`, backup and database files |
-| 15 | Dependencies updated | `npm audit`, [pip-audit](https://github.com/pypa/pip-audit) or [OSV-Scanner](https://github.com/google/osv-scanner) |
+| 10 | Passwords hashed | Weak hashes and plain-text comparison |
+| 11 | XSS blocked | Raw HTML written from visitor data |
+| 12, 13 | Input and rate limits | Whether a validation or rate-limit library is used (not load-tested) |
+| 14, 16 | Debug mode, error handling | A missing page and a malformed address on your live site |
+| 15 | Dependencies updated | Your lockfiles, looked up on [osv.dev](https://osv.dev) |
 | 18 | CORS strict | Calls your API as a website it has never heard of |
-| 21 | Security headers | One request to your live address |
+| 20, 23 | AI spending, indexes | Token limits, and indexes in your migrations |
+| 21 | Security headers | One request to your live address, plus cookie flags and the http to https redirect |
+| 22 | No unused packages | Packages listed but never imported |
+| 24 | Logging and monitoring | A scheduled uptime check, or an error-tracking or logging tool |
 
-## Set up
+## Needs a human
 
-You need Python 3.7 or newer and git. Install the tools your project needs. On macOS with Homebrew:
+Some things a program cannot decide. These show as **Needs a human**, with the question to ask, and never count toward the score: sign-in and roles (3), own data only (5), reset links (17), prompt injection (19) and rollback (25). Admin routes, the database, AI spending and indexes can be flagged Red when something is wrong, but a program can never clear them.
 
-```bash
-brew install gitleaks osv-scanner pip-audit
-```
-
-Gitleaks must be 8.19 or newer. `npm audit` comes with Node.js.
-
-Get the script:
-
-```bash
-git clone https://github.com/rahujeyarose/shiplist
-```
+`python3 shiplist.py list` prints all 98 items and says which are tested by a program, which partly, and which need a person.
 
 ## Run
 
-Replace the project folder, addresses and build folder with your own:
-
 ```bash
-python3 shiplist/scan.py my-app --url https://your-app.com --build my-app/dist --api https://your-app.com/api/me
+git clone https://github.com/rahujeyarose/shiplist
+python3 shiplist/shiplist.py run my-app --url https://your-app.com --build my-app/dist --api https://your-app.com/api/me
 ```
 
-For `--api`, pick an address that returns a signed-in user's data. Repeat `--api` to test more than one.
+For `--api`, pick an address that returns a signed-in user's data. Repeat `--api` to test more than one. Add `--out scorecard.md` to save it, or `--json` to get data instead of a table. Each Red or Black result gets a prompt you can paste into your AI tool to fix it.
 
-You get a table like this:
+To see what changed between two runs:
 
-| # | Touch-point | Status | What was found |
-|---|---|---|---|
-| 1 | API keys hidden | ⚫ Black | Possible secrets: bundle.js:1. Revoke real ones first |
-| 8 | Git history clean | 🟢 Green | No known key formats found |
-| 9 | No exposed files | ⚫ Black | Anyone can download: /.env. Remove them and change any keys inside |
-| 15 | Dependencies updated | 🔴 Red | npm: 1 high or critical |
-| 18 | CORS strict | 🟠 Orange | /api/me: any website may read it. Fine only for public data with no sign-in |
-| 21 | Security headers | ⚪ Not tested | Add --url with your live address |
+```bash
+python3 shiplist/shiplist.py compare scorecard-before.md scorecard-after.md
+```
 
-Paste the table under the [scorecard prompt](REPORT.md) so your AI tool uses real results for these six.
+## What it sends
 
-Under the table, each Red or Black result gets a prompt you can paste into your AI tool to fix it. To see what changed between two runs, save both outputs and [compare them](REPORT.md#compare-two-scorecards).
+- To **your site**, only GET, HEAD and OPTIONS requests.
+- To **osv.dev**, only package names and versions from your lockfiles, to look up known problems. Add `--no-osv` to skip that.
+- Nowhere else. It changes nothing in your project and never prints a secret value, only the file and the rule that matched.
+
+## Ignore on purpose
+
+- Put `shiplist:allow` on a line to skip it, the way `gitleaks:allow` works.
+- List files or folders in a `.shiplistignore` file in your project, one per line (`tests/`, `fixtures/*.sample`).
+- Test folders and files like `*.test.js` and `test_*.py` are left out of the code checks, because they are often bad on purpose.
 
 ## Know the limits
 
-- **Not tested is not a pass.** A missing tool or input is always shown that way.
-- **Green means nothing was found,** not that nothing is there. Unusual key formats can slip through.
-- Package lists are read from the project's top folder. Run it again inside other folders that have their own.
-- In `requirements.txt`, every line needs an exact version.
-- Headers are tested for presence, not strength.
-- Only a fixed set of common file names is asked for. A private file with another name will not be found.
-- Without `--api`, CORS is reported only if your home page shows a serious hole.
-- **Your host may block you for a while.** Asking for files like `.env` looks like an attack, so some hosts then show your connection a bot challenge. The scan marks what it could not test as Not tested. Browsers on your connection may see a check page until it lifts.
-- The package tools send your dependency names and versions to their vulnerability services.
-- It changes nothing in your project and never prints a secret value.
-- Use it only on projects and sites you own or have permission to test.
-
-The script exits with `1` if anything is Red or Black, `2` if nothing could be tested, and `0` otherwise. So `0` can still include Orange or Not tested items.
-
-The scan does not look at the screen. For that, run the [UI, UX and accessibility check](UI.md).
-
-[Back to shiplist](README.md)
+- **Not tested is not a pass.** A missing address, an offline lookup or a blocked request is always shown that way.
+- **Green means nothing was found,** not that nothing is there. Unusual key formats and unusual code can slip through.
+- Your host may block your connection for a while when it sees the file requests. Run the live tests sparingly.
+- gitleaks, if installed, is used as an extra; it is not needed.

@@ -130,7 +130,7 @@ class Browser(unittest.TestCase):
     def test_the_table_does_not_disturb_the_score(self):
         import sys
         sys.path.insert(0, str(ROOT))
-        import compare
+        import shiplist as compare
         self.assertEqual(compare.read_report(self.bad.stdout), {})
 
     def test_a_bad_address_says_so(self):

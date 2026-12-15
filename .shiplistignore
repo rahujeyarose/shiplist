@@ -1,0 +1,4 @@
+# These files hold fake keys and bad code on purpose, to prove the tests can fail.
+shiplist.py
+tests/
+docs/
