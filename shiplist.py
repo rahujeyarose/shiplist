@@ -24,10 +24,13 @@ import json
 import math
 import os
 import re
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -1453,6 +1456,680 @@ def cmd_list(args):
     return 0
 
 
+# ---------------------------------------------------------------- 13. A real Chrome, driven over a pipe
+
+CHROMES = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+]
+DESKTOP = {"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": False}
+PHONE = {"width": 375, "height": 667, "deviceScaleFactor": 2, "mobile": True}
+
+
+class ChromeError(Exception):
+    pass
+
+
+def find_chrome():
+    """The path to Chrome, Chromium or Edge, or None. CHROME_PATH wins."""
+    for path in [os.environ.get("CHROME_PATH")] + list(CHROMES):
+        if path and os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+class Browser:
+    """One throwaway headless Chrome with an empty profile. Talks DevTools over a pipe (macOS and Linux).
+
+    It never signs in to anything and blocks every request that is not GET, HEAD or OPTIONS."""
+
+    def __init__(self):
+        self.pid = self.profile = self.session = None
+        self.problems, self.blocked = [], []
+        self._ids = 0
+        self._answers = {}
+        self._buffer = b""
+        self._loaded = False
+        self._fds = ()
+
+    # -- lifecycle
+    def start(self):
+        path = find_chrome()
+        if not path:
+            raise ChromeError("No Chrome found. Install Google Chrome, or set CHROME_PATH to it.")
+        if not hasattr(os, "posix_spawn"):
+            raise ChromeError("The browser tests need macOS or Linux.")
+        self.profile = tempfile.mkdtemp(prefix="shiplist-ui-")
+        import fcntl
+        raw = list(os.pipe()) + list(os.pipe())
+        cmd_r, cmd_w, res_r, res_w = [fcntl.fcntl(fd, fcntl.F_DUPFD, 10) for fd in raw]  # clear of 0-4
+        for fd in raw:
+            os.close(fd)
+        null = os.open(os.devnull, os.O_RDWR)
+        actions = [(os.POSIX_SPAWN_DUP2, null, 0), (os.POSIX_SPAWN_DUP2, null, 1), (os.POSIX_SPAWN_DUP2, null, 2),
+                   (os.POSIX_SPAWN_DUP2, cmd_r, 3), (os.POSIX_SPAWN_DUP2, res_w, 4)]
+        args = [path, "--headless=new", "--remote-debugging-pipe", "--user-data-dir=" + self.profile, "--no-first-run",
+                "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "about:blank"]
+        try:
+            self.pid = os.posix_spawn(path, args, dict(os.environ), file_actions=actions)
+        finally:
+            os.close(null)
+            os.close(cmd_r)
+            os.close(res_w)
+        self._cmd, self._res = cmd_w, res_r
+        try:
+            target = self.send("Target.createTarget", {"url": "about:blank"}, session=False)
+            attached = self.send("Target.attachToTarget", {"targetId": target["targetId"], "flatten": True}, session=False)
+            self.session = attached["sessionId"]
+            for domain in ("Page", "Runtime", "Network", "DOM", "Accessibility"):
+                self.send(domain + ".enable")
+            self.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
+        except ChromeError:
+            self.close()
+            raise
+
+    def close(self):
+        if self.pid:
+            try:
+                os.kill(self.pid, signal.SIGKILL)
+                os.waitpid(self.pid, 0)
+            except OSError:
+                pass
+            self.pid = None
+        for name in ("_cmd", "_res"):
+            fd = getattr(self, name, None)
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                setattr(self, name, None)
+        if self.profile:
+            shutil.rmtree(self.profile, ignore_errors=True)
+            self.profile = None
+
+    # -- protocol
+    def _write(self, method, params=None, session=True):
+        self._ids += 1
+        message = {"id": self._ids, "method": method, "params": params or {}}
+        if session and self.session:
+            message["sessionId"] = self.session
+        try:
+            os.write(self._cmd, json.dumps(message).encode() + b"\0")
+        except OSError:
+            raise ChromeError("Chrome stopped answering")
+        return self._ids
+
+    def pump(self, seconds=0.0, until=None):
+        """Read what Chrome says for up to `seconds`, or until until() is true. Events are handled as they arrive."""
+        end = time.time() + seconds
+        while True:
+            if until and until():
+                return True
+            left = end - time.time()
+            if left <= 0:
+                return bool(until and until())
+            ready, _, _ = select.select([self._res], [], [], min(left, 0.2))
+            if not ready:
+                continue
+            chunk = os.read(self._res, 1 << 20)
+            if not chunk:
+                raise ChromeError("Chrome closed unexpectedly")
+            self._buffer += chunk
+            while b"\0" in self._buffer:
+                raw, self._buffer = self._buffer.split(b"\0", 1)
+                if raw:
+                    self._dispatch(json.loads(raw.decode("utf-8", "replace")))
+
+    def send(self, method, params=None, session=True, timeout=30):
+        wanted = self._write(method, params, session)
+        if not self.pump(timeout, until=lambda: wanted in self._answers):
+            raise ChromeError("Chrome did not answer %s" % method)
+        answer = self._answers.pop(wanted)
+        if "error" in answer:
+            raise ChromeError(answer["error"].get("message", "error"))
+        return answer.get("result", {})
+
+    def _dispatch(self, message):
+        if "id" in message:
+            self._answers[message["id"]] = message
+            return
+        method, params = message.get("method"), message.get("params", {})
+        if method == "Page.loadEventFired":
+            self._loaded = True
+        elif method == "Page.javascriptDialogOpening":
+            self._write("Page.handleJavaScriptDialog", {"accept": False})
+        elif method == "Fetch.requestPaused":
+            reading = params["request"]["method"] in ("GET", "HEAD", "OPTIONS")
+            if not reading:
+                self.blocked.append("%s %s" % (params["request"]["method"], params["request"]["url"]))
+            self._write("Fetch.continueRequest" if reading else "Fetch.failRequest",
+                        dict({"requestId": params["requestId"]}, **({} if reading else {"errorReason": "BlockedByClient"})))
+        elif method == "Runtime.exceptionThrown":
+            detail = params["exceptionDetails"]
+            self.problems.append((detail.get("exception") or {}).get("description") or detail.get("text", "error"))
+        elif method == "Runtime.consoleAPICalled" and params.get("type") == "error":
+            self.problems.append(" ".join(str(a.get("value", a.get("description", ""))) for a in params.get("args", [])))
+        elif method == "Network.responseReceived" and params["response"]["status"] >= 400:
+            self.problems.append("%s %s" % (params["response"]["status"], params["response"]["url"]))
+
+    # -- using the page
+    def evaluate(self, expression):
+        out = self.send("Runtime.evaluate", {"expression": expression, "returnByValue": True, "awaitPromise": True})
+        if "exceptionDetails" in out:
+            detail = out["exceptionDetails"]
+            raise ChromeError((detail.get("exception") or {}).get("description") or detail.get("text", "error"))
+        return out["result"].get("value")
+
+    def call(self, function, *args):
+        """Run a JavaScript function expression in the page with JSON arguments, and return its answer."""
+        return self.evaluate("(%s)(...%s)" % (function, json.dumps(list(args))))
+
+    def open(self, url, screen=None, scheme="light", motion="no-preference", settle=0.9):
+        self.send("Emulation.setDeviceMetricsOverride", screen or DESKTOP)
+        self.send("Emulation.setEmulatedMedia", {"features": [
+            {"name": "prefers-color-scheme", "value": scheme}, {"name": "prefers-reduced-motion", "value": motion}]})
+        self.send("Page.navigate", {"url": "about:blank"})  # so that a #part of the same page loads afresh
+        self.pump(0.15)
+        self._loaded = False
+        out = self.send("Page.navigate", {"url": url})
+        if out.get("errorText"):
+            raise ChromeError("Could not open %s (%s)" % (url, out["errorText"]))
+        self.pump(15, until=lambda: self._loaded)
+        self.pump(settle)  # let entrance animations finish
+
+    def press(self, key, code, virtual_key):
+        for kind in ("rawKeyDown", "keyUp"):
+            self.send("Input.dispatchKeyEvent", {"type": kind, "key": key, "code": code,
+                                                 "windowsVirtualKeyCode": virtual_key})
+
+    def click(self, x, y):
+        for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+            self.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+
+
+# ---------------------------------------------------------------- 14. UI and design rows (U1-U13)
+
+# helpers that live inside the page
+UI_HELPERS = r"""() => {
+  const FOCUSABLE = "a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex]:not([tabindex='-1'])";
+  const seen = (el) => {
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert]");
+  };
+  const label = (el) => {
+    const words = (el.getAttribute("aria-label") || el.innerText || el.getAttribute("alt") || "").trim().slice(0, 30);
+    const kind = el.tagName.toLowerCase() + (el.id ? "#" + el.id : typeof el.className === "string" && el.className ? "." + el.className.split(/\s+/)[0] : "");
+    return words ? `${kind} "${words}"` : kind;
+  };
+  const look = (el) => ["", "::before", "::after"].map((part) => {
+    const s = getComputedStyle(el, part || null);
+    return [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.borderWidth,
+      s.backgroundColor, s.color, s.textDecoration, s.opacity, s.transform].join();
+  }).join();
+  window.__shiplist = { FOCUSABLE, seen, label, look };
+}"""
+
+UI_BASICS = r"""() => {
+  const view = document.querySelector('meta[name="viewport"]')?.content || "";
+  const scale = view.match(/maximum-scale\s*=\s*([\d.]+)/i);
+  return {
+    missing: [!document.documentElement.lang && "no language set on <html>", !document.title.trim() && "no page title",
+      !document.querySelector("h1,[role=heading][aria-level='1']") && "no main heading"].filter(Boolean),
+    zoom: /user-scalable\s*=\s*(no|0)/i.test(view) || (scale && +scale[1] < 2) ? [view] : [],
+    images: [...document.images].filter((i) => !i.hasAttribute("alt") && __shiplist.seen(i)).map((i) => i.src.split("/").pop().slice(0, 30)),
+    anchors: [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href").slice(1))
+      .filter((id) => id && !id.startsWith("/") && !id.startsWith("!")),
+    broken: [...document.querySelectorAll('a[href^="#"]')].map((a) => a.getAttribute("href"))
+      .filter((h) => h.length > 1 && !/^#[\/!]/.test(h) && h !== "#top" && !document.getElementById(decodeURIComponent(h.slice(1))) && !document.getElementsByName(h.slice(1)).length),
+    clickOnly: [...document.querySelectorAll("body *")].filter((el) =>
+      __shiplist.seen(el) && (el.hasAttribute("onclick") || (getComputedStyle(el).cursor === "pointer" && getComputedStyle(el.parentElement).cursor !== "pointer"))
+      && !el.closest(__shiplist.FOCUSABLE + ",label") && !el.querySelector(__shiplist.FOCUSABLE)).map(__shiplist.label),
+  };
+}"""
+
+UI_LOOKS = r"""() => {
+  window.__looks = new Map([...document.querySelectorAll(__shiplist.FOCUSABLE)].map((el) => [el, __shiplist.look(el)]));
+  return window.__looks.size;
+}"""
+
+UI_FOCUS_AT = r"""() => {
+  const el = document.activeElement;
+  if (!el || el === document.body || !__looks.has(el)) return null;
+  return { name: __shiplist.label(el), unchanged: __shiplist.look(el) === __looks.get(el) };
+}"""
+
+UI_OPENERS = r"""(selector) => {
+  const risky = /delete|remove|pay\b|buy|order|send|publish|post\b|log ?out|sign ?out|reset|clear|cancel/i;
+  return [...document.querySelectorAll(selector)].map((el, index) => ({ index, el }))
+    .filter(({ el }) => __shiplist.seen(el) && !risky.test(__shiplist.label(el)) && !(el.tagName === "BUTTON" && el.form))
+    .slice(0, 12).map(({ index }) => index);
+}"""
+
+UI_SPOT = r"""(selector, i) => {
+  const el = document.querySelectorAll(selector)[i];
+  if (!el) return null;
+  el.scrollIntoView({ block: "center", behavior: "instant" });
+  const box = el.getBoundingClientRect();
+  const x = box.left + box.width / 2, y = box.top + box.height / 2;
+  window.__pressed = el;
+  return el.contains(document.elementFromPoint(x, y)) ? { x, y, name: __shiplist.label(el) } : null;
+}"""
+
+UI_RING = r"""() => {
+  const el = document.activeElement;
+  if (!el || el === document.body || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable) return null;
+  const s = getComputedStyle(el);
+  const drawn = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0);
+  return el.matches(":focus-visible") && drawn ? __shiplist.label(el) : null;
+}"""
+
+UI_STATE = r"""() => [location.href, document.querySelectorAll("[aria-expanded=true],dialog[open],details[open]").length].join()"""
+UI_FOCUS_MOVED = r"""() => document.activeElement !== document.body && document.activeElement !== window.__pressed"""
+
+UI_CONTRAST = r"""() => {
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (colour) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = "#000";
+    paint.fillStyle = colour;
+    paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = ([r, g, b, a], [x, y, z]) => [r * a + x * (1 - a), g * a + y * (1 - a), b * a + z * (1 - a), 1];
+  const light = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const behind = (el) => {
+    const layers = [];
+    for (let at = el; at; at = at.parentElement) {
+      const s = getComputedStyle(at);
+      if (s.backgroundImage !== "none") return null; // cannot judge text on a picture
+      layers.push(rgba(s.backgroundColor));
+      if (layers.at(-1)[3] === 1) break;
+    }
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark") && matchMedia("(prefers-color-scheme: dark)").matches;
+    return layers.reverse().reduce((under, layer) => over(layer, under), dark ? [18, 18, 18, 1] : [255, 255, 255, 1]);
+  };
+  const poor = [];
+  for (const el of document.querySelectorAll("body *")) {
+    if (!__shiplist.seen(el) || el.closest("svg,[disabled],[aria-hidden=true]")) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 3 || box.height < 3) continue; // text kept for screen readers only
+    const s = getComputedStyle(el), back = behind(el);
+    if (!back) continue;
+    const [a, b] = [light(over(rgba(s.color), back)), light(back)];
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const large = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.6 && +s.fontWeight >= 700);
+    if (ratio < (large ? 3 : 4.5)) poor.push(`${__shiplist.label(el)} ${ratio.toFixed(1)}:1`);
+  }
+  return poor;
+}"""
+
+UI_PHONE = r"""() => ({
+  extra: document.documentElement.scrollWidth - 375,
+  small: [...document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button]")]
+    .filter((el) => {
+      const box = el.getBoundingClientRect();
+      const inText = getComputedStyle(el).display === "inline" && el.parentElement.textContent.trim().length > el.textContent.trim().length;
+      return __shiplist.seen(el) && box.width > 2 && !inText && (box.width < 24 || box.height < 24);
+    }).map(__shiplist.label),
+})"""
+
+UI_MOTION = r"""() => document.getAnimations().filter((a) => {
+  const { iterations, duration } = a.effect.getTiming();
+  return a.playState === "running" && (iterations === Infinity || duration > 1000);
+}).map((a) => a.animationName || "a script animation")"""
+
+UI_NAMELESS_FN = ("function () { return this.nodeType === 1 && window.__shiplist ? __shiplist.label(this) : 'a field' }")
+UI_OPEN_SELECTOR = ('a[href^="#"]:not([href="#"]), summary, button:not([type=submit]), [aria-haspopup], [aria-expanded], '
+                    '[data-toggle], [data-bs-toggle]')
+
+
+def _inert(text):
+    """Text from the page goes into a table that people and AI tools read, so keep it short and inert."""
+    return re.sub(r"\s+", " ", re.sub(r"[|`<>\r\n]+", " ", str(text))).strip()[:50]
+
+
+def _few(items):
+    shown = []
+    for item in items:
+        cleaned = _inert(item)
+        if cleaned not in shown:
+            shown.append(cleaned)
+    return ", ".join(shown[:3]) + (" and more" if len(set(items)) > 3 else "")
+
+
+def _nameless(browser):
+    found = []
+    for node in browser.send("Accessibility.getFullAXTree")["nodes"]:
+        role = (node.get("role") or {}).get("value", "")
+        if node.get("ignored") or not re.match(r"^(button|link|textbox|searchbox|combobox|checkbox|radio|switch|slider|menuitem|tab)$", role) \
+                or ((node.get("name") or {}).get("value") or "").strip():
+            continue
+        try:
+            obj = browser.send("DOM.resolveNode", {"backendNodeId": node["backendDOMNodeId"]})["object"]
+            value = browser.send("Runtime.callFunctionOn", {"objectId": obj["objectId"], "returnByValue": True,
+                                                            "functionDeclaration": UI_NAMELESS_FN})["result"]["value"]
+        except (ChromeError, KeyError):
+            value = "a field"
+        found.append(value)
+    return found
+
+
+def ui_rows(browser, address):
+    """Run the 13 UI rows. Returns [(key, name, status, evidence)] in order."""
+    rows = []
+
+    def verdict(key, name, found, bad, good):
+        rows.append((key, name, bad if found else "green", _few(found) if found else good))
+
+    browser.open(address)
+    browser.call(UI_HELPERS)
+    load_problems = list(browser.problems)
+    basics = browser.call(UI_BASICS)
+    base = address.split("#")[0]
+    views = [address] + [base + "#" + i for i in list(dict.fromkeys(basics["anchors"]))[:5]]
+
+    # keyboard: tab through the page and see that each stop looks different from before
+    stops = browser.call(UI_LOOKS)
+    faint, trapped, last, same = [], [], "", 0
+    for _ in range(min(stops + 2, 60)):
+        browser.press("Tab", "Tab", 9)
+        browser.pump(0.35)  # focus styles often fade in
+        at = browser.call(UI_FOCUS_AT)
+        if at and at["unchanged"]:
+            faint.append(at["name"])
+        same = same + 1 if at and at["name"] == last else 0
+        last = at["name"] if at else None
+        if same == 3:
+            trapped.append("the Tab key is stuck on %s" % at["name"])
+
+    # mouse: press the things that open something, close with Escape, and see that no outline is left over
+    openers = browser.call(UI_OPENERS, UI_OPEN_SELECTOR)
+    stuck = []
+    for index in openers:
+        browser.open(address)
+        browser.call(UI_HELPERS)
+        spot = browser.call(UI_SPOT, UI_OPEN_SELECTOR, index)
+        if not spot:
+            continue
+        was = browser.call(UI_STATE)
+        browser.click(spot["x"], spot["y"])
+        browser.pump(0.9)
+        browser.call(UI_HELPERS)  # the click may have loaded another page
+        after = browser.call(UI_RING)
+        if after:
+            stuck.append("%s after clicking %s" % (after, spot["name"]))
+        elif browser.call(UI_STATE) != was or browser.call(UI_FOCUS_MOVED):
+            browser.press("Escape", "Escape", 27)  # something opened: close it the usual way
+            browser.pump(0.9)
+            left = browser.call(UI_RING)
+            if left:
+                stuck.append("%s after Escape" % left)
+
+    # how it looks: each view on a desktop in light and dark, and on a phone
+    dim, nameless, wide, small = [], [], [], []
+    for url in views:
+        for scheme in ("light", "dark"):
+            browser.open(url, scheme=scheme)
+            browser.call(UI_HELPERS)
+            dim += ["%s (%s)" % (f, scheme) for f in browser.call(UI_CONTRAST)]
+        nameless += _nameless(browser)
+        browser.open(url, screen=PHONE)
+        browser.call(UI_HELPERS)
+        phone = browser.call(UI_PHONE)
+        if phone["extra"] > 1:
+            wide.append("%s is %dpx too wide" % ("#" + url.split("#")[1] if "#" in url else "page", phone["extra"]))
+        small += phone["small"]
+
+    browser.open(address, motion="reduce")
+    moving = browser.call(UI_MOTION)
+
+    if not openers:
+        rows.append(("U1", "No outline left behind", "na", "Nothing to open on this page"))
+    else:
+        verdict("U1", "No outline left behind", stuck, "orange", "No outline stayed after clicking or Escape")
+    verdict("U2", "Keyboard focus is visible", faint, "red", "Every Tab stop changes how it looks")
+    verdict("U3", "Keyboard reaches everything", basics["clickOnly"] + trapped, "red", "Nothing is mouse-only and Tab never sticks")
+    verdict("U4", "Controls have names", nameless, "red", "Every control has a name a screen reader can say")
+    verdict("U5", "Images have alt text", basics["images"], "red", "Every visible image has alt text")
+    verdict("U6", "Text is readable", dim, "red", "Contrast passes in light and dark")
+    verdict("U7", "Page basics", basics["missing"], "red", "Language, title and heading are set")
+    verdict("U8", "Zoom is allowed", basics["zoom"], "red", "Nothing stops people zooming")
+    verdict("U9", "Fits a phone", wide, "red", "No sideways scroll at 375px")
+    verdict("U10", "Tap targets are big enough", small, "orange", "At least 24px each")
+    verdict("U11", "Reduced motion is respected", moving, "orange", "No long or endless CSS animation")
+    verdict("U12", "Loads without errors", load_problems, "red", "No console errors or failed requests")
+    verdict("U13", "In-page links work", basics["broken"], "red", "Every #link has somewhere to go")
+    return rows
+
+
+UI_MARK = {"green": "🟢 Green", "orange": "🟠 Orange", "red": "🔴 Red", "na": "⚪ N/A", "untested": "⚪ Not tested"}
+
+
+def render_ui(address, rows, design=()):
+    count = collections.Counter(r[2] for r in list(rows) + list(design))
+    out = ["# Shiplist UI and design: %s" % address, "",
+           "%s %d · %s %d · %s %d · %s %d" % (UI_MARK["green"], count["green"], UI_MARK["orange"], count["orange"],
+                                            UI_MARK["red"], count["red"], UI_MARK["na"], count["na"]), "",
+           "| # | Test | Result | Evidence |", "|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in rows]
+    if design:
+        out += ["", "## Responsiveness and light and dark", "", "| # | Test | Result | Evidence |", "|---|---|---|---|"]
+        out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in design]
+    out += ["", "Tested in Chrome only. The rest needs a person: see UI.md."]
+    return "\n".join(out)
+
+
+def cmd_ui(args):
+    address = args.address
+    if not re.match(r"^(https?|file)://", address):
+        print("shiplist.py: error: the address must start with http:// or https://", file=sys.stderr)
+        return 2
+    browser = Browser()
+    try:
+        browser.start()
+        rows = ui_rows(browser, address)
+        design = design_rows(browser, address)
+    except ChromeError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    finally:
+        browser.close()
+    print(render_ui(address, rows, design))
+    return 1 if any(r[2] == "red" for r in rows + design) else 0
+
+
+# ---------------------------------------------------------------- 15. Responsiveness (R) and light/dark polarity (P)
+
+WIDTHS = (320, 375, 768, 1024, 1440)
+
+DESIGN_PROBE = r"""() => {
+  const sh = __shiplist;
+  const SEL = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button]";
+  const clipsX = (el) => {
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement)
+      if (getComputedStyle(a).overflowX !== "visible") return true;
+    return false;
+  };
+  const hasText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+  const all = [...document.querySelectorAll("body *")].filter((el) => sh.seen(el) && !el.closest("svg,[aria-hidden=true]"));
+  const extra = document.documentElement.scrollWidth - innerWidth;
+  const culprits = extra > 1 ? all.filter((el) => {
+    const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
+    return r.right > innerWidth + 1 && p.right <= innerWidth + 1 && !clipsX(el) && getComputedStyle(el).position !== "fixed";
+  }).map(sh.label) : [];
+  const clipped = all.filter((el) => {
+    const s = getComputedStyle(el);
+    return hasText(el) && el.clientWidth > 8 && /^(hidden|clip)$/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1 && s.textOverflow !== "ellipsis"; // a 1px box is text kept for screen readers
+  }).map(sh.label);
+  const tiny = all.filter((el) => {
+    const box = el.getBoundingClientRect();
+    return hasText(el) && box.width >= 3 && parseFloat(getComputedStyle(el).fontSize) < 12;
+  }).map((el) => sh.label(el) + " " + parseFloat(getComputedStyle(el).fontSize) + "px");
+  const controls = all.filter((el) => el.matches(SEL)).slice(0, 80);
+  const overlaps = [];
+  for (let i = 0; i < controls.length; i++) for (let j = i + 1; j < controls.length; j++) {
+    const a = controls[i], b = controls[j];
+    if (a.contains(b) || b.contains(a)) continue;
+    const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+    const ix = Math.min(p.right, q.right) - Math.max(p.left, q.left), iy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+    if (ix <= 0 || iy <= 0) continue;
+    const small = Math.min(p.width * p.height, q.width * q.height);
+    if (small > 0 && (ix * iy) / small > 0.3 && overlaps.length < 20) overlaps.push(sh.label(a) + " overlaps " + sh.label(b));
+  }
+  const tall = all.filter((el) => {
+    const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    return /^(fixed|sticky)$/.test(s.position) && r.height > innerHeight * 0.4 && r.width > innerWidth * 0.5;
+  }).map(sh.label);
+  return { extra, culprits, clipped, tiny, overlaps, tall };
+}"""
+
+POLARITY_PROBE = r"""() => {
+  const sh = __shiplist;
+  const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgba = (colour) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = "#000";
+    paint.fillStyle = colour;
+    paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = ([r, g, b, a], [x, y, z]) => [r * a + x * (1 - a), g * a + y * (1 - a), b * a + z * (1 - a), 1];
+  const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const behind = (el) => {
+    const layers = [];
+    for (let at = el; at; at = at.parentElement) {
+      const s = getComputedStyle(at);
+      if (s.backgroundImage !== "none") return null;
+      layers.push(rgba(s.backgroundColor));
+      if (layers.at(-1)[3] === 1) break;
+    }
+    const dark = getComputedStyle(document.documentElement).colorScheme.includes("dark") && matchMedia("(prefers-color-scheme: dark)").matches;
+    return layers.reverse().reduce((under, layer) => over(layer, under), dark ? [18, 18, 18, 1] : [255, 255, 255, 1]);
+  };
+  const ratio = (fg, back) => {
+    const [a, b] = [lum(over(fg, back)), lum(back)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+  const texts = [], icons = [];
+  [...document.querySelectorAll("body *")].forEach((el, i) => {
+    if (!sh.seen(el)) return;
+    if (el instanceof SVGElement) {
+      if (el.tagName.toLowerCase() !== "svg" || el.closest("svg") !== el) return;
+      const box = el.getBoundingClientRect(), back = behind(el);
+      if (box.width < 4 || !back) return;
+      const shape = el.querySelector("path,circle,rect,polygon,line,polyline,ellipse") || el;
+      const s = getComputedStyle(shape);
+      const paintColour = rgba(s.fill !== "none" && rgba(s.fill)[3] > 0 ? s.fill : s.stroke);
+      if (paintColour[3] === 0) return;
+      const r = ratio(paintColour, back);
+      icons.push({ i, label: sh.label(el), ratio: r, fail: r < 3 });
+      return;
+    }
+    if (el.closest("svg,[disabled],[aria-hidden=true]")) return;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)) return;
+    const box = el.getBoundingClientRect();
+    if (box.width < 3 || box.height < 3) return;
+    const s = getComputedStyle(el), back = behind(el);
+    if (!back) return;
+    const r = ratio(rgba(s.color), back);
+    const large = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.6 && +s.fontWeight >= 700);
+    texts.push({ i, label: sh.label(el), ratio: r, fail: r < (large ? 3 : 4.5) });
+  });
+  const html = getComputedStyle(document.documentElement), body = getComputedStyle(document.body);
+  return { texts, icons, look: [html.backgroundColor, body.backgroundColor, body.color].join("|"),
+           scheme: html.colorScheme };
+}"""
+
+
+def _screen(width, height=800, scale=1):
+    return {"width": width, "height": height, "deviceScaleFactor": scale, "mobile": False}
+
+
+def _flips(light, dark, noun):
+    """Things that pass in one colour scheme and fail in the other."""
+    in_light = {t["i"]: t for t in light}
+    found = []
+    for d in dark:
+        l = in_light.get(d["i"])
+        if not l or l["fail"] == d["fail"]:
+            continue
+        if d["fail"]:
+            found.append("%s fine in light, fails in dark (%.1f:1)" % (d["label"], d["ratio"]))
+        else:
+            found.append("%s fine in dark, fails in light (%.1f:1)" % (l["label"], l["ratio"]))
+    return found
+
+
+def design_rows(browser, address):
+    """Responsiveness (R1-R5, always on) and light and dark polarity (P1-P4)."""
+    rows = []
+    wide, clipped, tiny, overlaps = {}, [], [], []
+    for width in WIDTHS:
+        browser.open(address, screen=_screen(width), settle=0.4)
+        browser.call(UI_HELPERS)
+        got = browser.call(DESIGN_PROBE)
+        if got["extra"] > 1:
+            wide[width] = got["culprits"] or ["page"]
+        clipped += got["clipped"]
+        tiny += got["tiny"]
+        overlaps += got["overlaps"]
+    zoom_scroll, zoom_bars = [], []
+    for percent, screen in ((200, _screen(640, 400, 2)), (400, _screen(320, 256, 4))):
+        browser.open(address, screen=screen, settle=0.4)
+        browser.call(UI_HELPERS)
+        got = browser.call(DESIGN_PROBE)
+        if got["extra"] > 1:
+            zoom_scroll.append("%d%%: %s" % (percent, _few(got["culprits"] or ["page"])))
+        zoom_bars += ["%s takes over the screen at %d%%" % (b, percent) for b in got["tall"]]
+
+    rows.append(("R1", "Fits every width", "red" if wide else "green",
+                 "; ".join("%dpx: %s" % (w, _few(c)) for w, c in wide.items()) if wide
+                 else "No sideways scroll from 320px to 1440px"))
+    rows.append(("R2", "Text is not cut off", "orange" if clipped else "green",
+                 _few(clipped) if clipped else "No text is clipped by its box"))
+    rows.append(("R3", "Text is a readable size", "orange" if tiny else "green",
+                 _few(tiny) if tiny else "Nothing is smaller than 12px"))
+    rows.append(("R4", "Controls do not overlap", "orange" if overlaps else "green",
+                 _few(overlaps) if overlaps else "No button or link sits on top of another"))
+    rows.append(("R5", "Reflows at 200% and 400% zoom", "red" if zoom_scroll else ("orange" if zoom_bars else "green"),
+                 "; ".join(zoom_scroll) if zoom_scroll else (_few(zoom_bars) if zoom_bars
+                                                              else "Content reflows with no sideways scroll")))
+
+    probes = {}
+    for scheme in ("light", "dark"):
+        browser.open(address, scheme=scheme, settle=0.5)
+        browser.call(UI_HELPERS)
+        probes[scheme] = browser.call(POLARITY_PROBE)
+    light, dark = probes["light"], probes["dark"]
+    has_dark = light["look"] != dark["look"]
+    text_flips = _flips(light["texts"], dark["texts"], "text")
+    icon_flips = _flips(light["icons"], dark["icons"], "icon")
+    rows.append(("P1", "Dark mode follows the system", "green" if has_dark else "na",
+                 "Colours change with the light or dark setting" if has_dark
+                 else "The page looks the same in light and dark, so there is nothing to compare"))
+    rows.append(("P2", "Text reads in light and dark", "red" if text_flips else "green",
+                 _few(text_flips) if text_flips else "No text is readable in one mode and lost in the other"))
+    rows.append(("P3", "Icons survive dark mode", "orange" if icon_flips else "green",
+                 _few(icon_flips) if icon_flips else "Icons keep their contrast in both modes"))
+    if not has_dark:
+        rows.append(("P4", "Native controls follow the scheme", "na", "No dark mode, so nothing to set"))
+    elif "dark" in dark["scheme"]:
+        rows.append(("P4", "Native controls follow the scheme", "green", "color-scheme is set, so scrollbars and form controls follow"))
+    else:
+        rows.append(("P4", "Native controls follow the scheme", "orange",
+                     "Dark styles exist but color-scheme is not set, so scrollbars and form controls stay light"))
+    return rows
+
+
 # ---------------------------------------------------------------- 11. Compare two scorecards
 
 # | number | touch-point | status | ...
@@ -1568,6 +2245,9 @@ def build_parser():
     run_.add_argument("--mobile", action="store_true", help="mobile app tests (later stage)")
     run_.add_argument("--lang", help="languages to test, e.g. en,ar (later stage)")
     run_.set_defaults(func=cmd_run)
+    ui = sub.add_parser("ui", help="open a page in Chrome and test how it looks and behaves")
+    ui.add_argument("address", help="http(s):// address, or file:// for a local page")
+    ui.set_defaults(func=cmd_ui)
     lst = sub.add_parser("list", help="the 98 items and which ones a program tests")
     lst.set_defaults(func=cmd_list)
     cmp_ = sub.add_parser("compare", help="what improved and what slipped between two scorecards")

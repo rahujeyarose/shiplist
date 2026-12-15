@@ -4,14 +4,14 @@ An optional check of how your app feels to use. It sits beside the 25 touch-poin
 
 ## Run the automatic part
 
-It opens your site in Chrome, clicks, presses keys and looks, on a desktop and a phone size, in light and dark. You need Node 22 or later and Google Chrome. Nothing else is installed.
+It opens your site in Chrome, clicks, presses keys and looks, on a desktop and a phone size, in light and dark. You need Python 3.9 or later and Google Chrome (or Chromium or Edge), on macOS or Linux. Nothing else is installed.
 
 ```bash
 git clone https://github.com/rahujeyarose/shiplist
 ```
 
 ```bash
-node shiplist/ui.mjs https://your-site.example
+python3 shiplist/shiplist.py ui https://your-site.example
 ```
 
 It works on a local address too, such as `http://localhost:3000`. It uses a fresh browser profile, so it sees what a signed-out visitor sees, and it blocks POST and other write requests. It cannot block WebSocket messages, so run it only on sites you own or may test.
@@ -31,6 +31,24 @@ It works on a local address too, such as `http://localhost:3000`. It uses a fres
 | U11 | Reduced motion is respected | Long and endless animation stops for people who ask for less motion |
 | U12 | Loads without errors | There are no console errors or failed requests |
 | U13 | In-page links work | Every link to a part of the page has somewhere to go |
+
+## Responsiveness and light and dark
+
+These run in the same command and always run. They are separate rows so the numbered list above stays as it was.
+
+| # | Check | Passes when |
+|---|---|---|
+| R1 | Fits every width | There is no sideways scroll at 320, 375, 768, 1024 and 1440 pixels wide |
+| R2 | Text is not cut off | No text is clipped by the box it sits in |
+| R3 | Text is a readable size | Nothing is smaller than 12 pixels |
+| R4 | Controls do not overlap | No button or link sits on top of another |
+| R5 | Reflows at 200% and 400% zoom | Content reflows with no sideways scroll, and no fixed bar takes over the screen |
+| P1 | Dark mode follows the system | The page changes with the light or dark setting; N/A when it looks the same in both |
+| P2 | Text reads in light and dark | No text is readable in one mode and lost in the other |
+| P3 | Icons survive dark mode | Inline icons keep at least 3 to 1 contrast against their background in both modes |
+| P4 | Native controls follow the scheme | A page with a dark mode sets `color-scheme`, so scrollbars and form controls follow |
+
+Pictures and logos that are image files are not judged: the check cannot see inside them, so look at them in dark mode yourself.
 
 ## Check the rest by hand
 
