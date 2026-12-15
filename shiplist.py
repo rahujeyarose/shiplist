@@ -1356,9 +1356,9 @@ ITEMS = [
     ('ship', 'Code and release', 'Dependencies are updated and free of known holes', 'topics/09-code-and-release.md#dependencies-are-updated-and-free-of-known-holes', {'by': [15]}),
     ('ship', 'Code and release', 'Unused packages are removed', 'topics/09-code-and-release.md#unused-packages-are-removed', {'by': [22]}),
     ('ship', 'Code and release', 'You can roll back quickly', 'topics/09-code-and-release.md#you-can-roll-back-quickly', {'by': [25]}),
-    ('ship', 'Final pass', 'It works on phones', 'topics/10-final-pass.md#it-works-on-phones', {'stage': 2}),
-    ('ship', 'Final pass', 'People with disabilities can use it', 'topics/10-final-pass.md#people-with-disabilities-can-use-it', {'stage': 2}),
-    ('ship', 'Final pass', 'Character encoding is correct', 'topics/10-final-pass.md#character-encoding-is-correct', {'stage': 2}),
+    ('ship', 'Final pass', 'It works on phones', 'topics/10-final-pass.md#it-works-on-phones', {'rows': ('U9', 'U10', 'R1-R5')}),
+    ('ship', 'Final pass', 'People with disabilities can use it', 'topics/10-final-pass.md#people-with-disabilities-can-use-it', {'rows': ('U2', 'U3', 'U4', 'U5', 'W1-W13')}),
+    ('ship', 'Final pass', 'Character encoding is correct', 'topics/10-final-pass.md#character-encoding-is-correct', {'rows': ('L2',)}),
     ('ship', 'Final pass', 'A full security audit is done', 'topics/10-final-pass.md#a-full-security-audit-is-done', {}),
     ('ship', 'AI features', 'Prompt injection is contained', 'topics/11-ai-features.md#prompt-injection-is-contained', {'by': [19]}),
     ('ship', 'AI features', 'AI spending is capped', 'topics/11-ai-features.md#ai-spending-is-capped', {'by': [20]}),
@@ -1419,6 +1419,8 @@ def item_label(how):
         return "automated"
     if by & PARTLY:
         return "partly"
+    if how.get("rows"):
+        return "browser"
     if how.get("stage"):
         return "later"
     return "human"
@@ -1426,16 +1428,17 @@ def item_label(how):
 
 def item_counts():
     counts = collections.Counter(item_label(i[4]) for i in ITEMS)
-    return {k: counts.get(k, 0) for k in ("automated", "partly", "later", "human")}
+    return {k: counts.get(k, 0) for k in ("automated", "partly", "browser", "later", "human")}
 
 
 def render_list():
     counts = item_counts()
     out = ["# The 98 items", "",
            "%d of 98 are tested by a program, %d partly (it can find problems but cannot clear them), "
-           "%d arrive in later stages, %d need a human." % (counts["automated"], counts["partly"], counts["later"],
-                                                              counts["human"]), ""]
-    words = {"automated": "tested by #%s", "partly": "partly tested by #%s", "later": "stage %s, not built yet",
+           "%d partly in Chrome (the UI, design, WCAG and language rows), %d arrive in later stages, "
+           "%d need a human." % (counts["automated"], counts["partly"], counts["browser"], counts["later"],
+                                 counts["human"]), ""]
+    words = {"automated": "tested by #%s", "partly": "partly tested by #%s", "browser": "partly tested in Chrome by %s", "later": "stage %s, not built yet",
              "human": "needs a human"}
     section = group = None
     for sec, grp, title, link, how in ITEMS:
@@ -1446,7 +1449,8 @@ def render_list():
             out += ["", "**%s**" % grp]
             group = grp
         label = item_label(how)
-        arg = ",".join(str(n) for n in how.get("by", ())) if label in ("automated", "partly") else how.get("stage")
+        arg = (", ".join(how["rows"]) if label == "browser" else
+               ",".join(str(n) for n in how.get("by", ())) if label in ("automated", "partly") else how.get("stage"))
         out.append("- %s: %s" % (title, words[label] % arg if "%s" in words[label] else words[label]))
     return "\n".join(out)
 
@@ -1913,7 +1917,7 @@ UI_MARK = {"green": "🟢 Green", "orange": "🟠 Orange", "red": "🔴 Red", "n
            "human": "🧑 Needs a human"}
 
 
-def render_ui(address, rows, design=(), wcag=()):
+def render_ui(address, rows, design=(), wcag=(), langs=()):
     count = collections.Counter(r[2] for r in list(rows) + list(design))
     out = ["# Shiplist UI and design: %s" % address, "",
            "%s %d · %s %d · %s %d · %s %d" % (UI_MARK["green"], count["green"], UI_MARK["orange"], count["orange"],
@@ -1925,7 +1929,16 @@ def render_ui(address, rows, design=(), wcag=()):
         out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in design]
     if wcag:
         out += ["", render_wcag(wcag)]
+    if langs:
+        out += ["", render_langs(langs)]
     out += ["", "Tested in Chrome only. The rest needs a person: see UI.md."]
+    return "\n".join(out)
+
+
+def render_langs(rows):
+    out = ["## Languages (optional)", "", "| # | Test | Result | Evidence |", "|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in rows]
+    out += ["", "Automatic tests find layout, encoding and markup problems. They cannot judge a translation."]
     return "\n".join(out)
 
 
@@ -1941,19 +1954,25 @@ def cmd_ui(args):
     if not re.match(r"^(https?|file)://", address):
         print("shiplist.py: error: the address must start with http:// or https://", file=sys.stderr)
         return 2
+    try:
+        langs = parse_langs(args.lang) if args.lang else []
+    except ValueError as e:
+        print("shiplist.py: error: --lang: %s" % e, file=sys.stderr)
+        return 2
     browser = Browser()
     try:
         browser.start()
         rows = ui_rows(browser, address)
         design = design_rows(browser, address)
         wcag = wcag_rows(browser, address) if args.wcag else []
+        said = lang_rows(browser, address, langs) if langs else []
     except ChromeError as e:
         print(str(e), file=sys.stderr)
         return 2
     finally:
         browser.close()
-    print(render_ui(address, rows, design, wcag))
-    return 1 if any(r[2] == "red" for r in rows + design + wcag) else 0
+    print(render_ui(address, rows, design, wcag, said))
+    return 1 if any(r[2] == "red" for r in rows + design + wcag + said) else 0
 
 
 # ---------------------------------------------------------------- 15. Responsiveness (R) and light/dark polarity (P)
@@ -2287,6 +2306,241 @@ def wcag_rows(browser, address):
     return rows
 
 
+# ---------------------------------------------------------------- 17. Languages and right-to-left rows (L), optional
+
+RTL_LANGS = {"ar", "he", "fa", "ur", "ps", "sd", "yi", "dv", "ug", "ckb"}
+_CYRILLIC, _DEVANAGARI = {"Cyrillic"}, {"Devanagari"}
+SCRIPTS_OF = dict(
+    [(c, {"Arabic"}) for c in ("ar", "fa", "ur", "ps", "sd", "ug", "ckb")] +
+    [(c, {"Hebrew"}) for c in ("he", "yi")] +
+    [(c, _CYRILLIC) for c in ("ru", "uk", "bg", "sr", "mk", "be")] +
+    [(c, _DEVANAGARI) for c in ("hi", "mr", "ne", "sa")] +
+    [("zh", {"Han"}), ("ja", {"Han", "Kana"}), ("ko", {"Hangul", "Han"}), ("th", {"Thai"}), ("el", {"Greek"})] +
+    [(c, {"Latin"}) for c in ("en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "nb", "fi", "pl", "cs", "sk",
+                              "hu", "ro", "tr", "id", "ms", "vi", "ca", "hr", "sl", "lt", "lv", "et", "sq")])
+
+LANG_BASICS = r"""() => {
+  const text = document.body ? document.body.innerText : "";
+  const SCRIPTS = { Arabic: /[؀-ۿݐ-ݿ]/g, Hebrew: /[֐-׿]/g, Cyrillic: /[Ѐ-ӿ]/g,
+    Han: /[一-鿿]/g, Kana: /[぀-ヿ]/g, Hangul: /[가-힯]/g, Devanagari: /[ऀ-ॿ]/g,
+    Thai: /[฀-๿]/g, Greek: /[Ͱ-Ͽ]/g, Latin: /[A-Za-zÀ-ɏ]/g };
+  const counts = {}; let total = 0;
+  for (const [name, re] of Object.entries(SCRIPTS)) { counts[name] = (text.match(re) || []).length; total += counts[name]; }
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return {
+    lang: document.documentElement.getAttribute("lang") || "",
+    direction: getComputedStyle(document.documentElement).direction,
+    charset: document.characterSet,
+    script: top && top[1] ? top[0] : "", share: total ? top[1] / total : 0, letters: total,
+    mojibake: /(Ã[\u0080-¿]|â€|Â[ -¿])/.test(text),
+    alternates: [...document.querySelectorAll("link[rel~=alternate][hreflang],a[hreflang]")]
+      .map((e) => ({ lang: e.getAttribute("hreflang"), href: e.href })).filter((x) => x.lang && x.lang !== "x-default"),
+  };
+}"""
+
+LANG_SNAP = r"""() => {
+  const sh = __shiplist;
+  const clipsX = (el) => { for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement)
+    if (getComputedStyle(a).overflowX !== "visible") return true; return false; };
+  const extra = document.documentElement.scrollWidth - innerWidth;
+  const left = document.documentElement.scrollLeft;
+  const all = [...document.querySelectorAll("body *")].filter((el) => sh.seen(el) && !el.closest("svg"));
+  const culprits = all.filter((el) => {
+    const r = el.getBoundingClientRect(), p = el.parentElement.getBoundingClientRect();
+    if (clipsX(el) || getComputedStyle(el).position === "fixed") return false;
+    return (r.right > innerWidth + 1 && p.right <= innerWidth + 1) || (r.left < -1 && p.left >= -1);
+  }).map(sh.label);
+  const items = [...document.querySelectorAll("a,button,input,select,textarea,img,summary,label")].map((el, i) => {
+    const r = el.getBoundingClientRect();
+    const ok = sh.seen(el) && getComputedStyle(el).display !== "inline" && r.width < innerWidth * 0.8;
+    return { i, ok, label: sh.label(el), left: r.left, right: r.right };
+  });
+  const lefty = all.filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)
+    && getComputedStyle(el).textAlign === "left").map(sh.label);
+  const fields = [...document.querySelectorAll("input,textarea")].filter((el) => sh.seen(el) &&
+    (el.tagName === "TEXTAREA" || /^(text|search|email|tel|url|password)$/.test(el.type)) && !el.hasAttribute("dir")).map(sh.label);
+  const total = [...document.querySelectorAll("input,textarea")].filter((el) => sh.seen(el) &&
+    (el.tagName === "TEXTAREA" || /^(text|search|email|tel|url|password)$/.test(el.type))).length;
+  return { extra, left, culprits, items, lefty, fields, total, width: innerWidth };
+}"""
+
+LANG_OVERFLOW = r"""() => {
+  const sh = __shiplist;
+  const clipped = [...document.querySelectorAll("body *")].map((el, i) => ({ el, i })).filter(({ el }) => {
+    if (!sh.seen(el) || el.closest("svg") || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)) return false;
+    return el.clientWidth > 8 && !/^(auto|scroll)$/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1;
+  }).map(({ el, i }) => ({ i, label: sh.label(el) }));
+  return { extra: document.documentElement.scrollWidth - innerWidth, clipped };
+}"""
+
+LANG_EXPAND = r"""(() => {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach((n) => {
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/.test(n.parentElement.tagName)) return;
+    const t = n.textContent.trim(); if (t.length < 3) return;
+    n.textContent = n.textContent + " " + t.slice(0, Math.ceil(t.length * 0.4));
+  });
+})()"""
+
+LANG_HUMAN = (("L9", "Dates, numbers and currency follow the language",
+               "Each language shows dates, numbers and money the way its readers write them"),
+              ("L10", "Plurals and word order come from the translation system",
+               "No sentence is built by joining pieces, and plurals use the language's own rules"),
+              ("L11", "A native speaker has reviewed the translations", "Someone who reads the language has checked them"))
+
+
+def parse_langs(text):
+    """'en, AR,pt-BR' -> ['en', 'ar', 'pt-br']. Raises ValueError on anything that is not a language code."""
+    out = []
+    for part in text.split(","):
+        part = part.strip().lower()
+        if not part:
+            continue
+        if not re.match(r"^[a-z]{2,3}(-[a-z0-9]{2,8})*$", part):
+            raise ValueError("not a language code: %s" % part)
+        out.append(part)
+    if not out:
+        raise ValueError("no language was given")
+    return out
+
+
+def _primary(code):
+    return (code or "").split("-")[0].lower()
+
+
+def is_rtl(code):
+    return _primary(code) in RTL_LANGS
+
+
+def _script_problem(probe, lang):
+    expected = SCRIPTS_OF.get(_primary(lang))
+    if not expected or probe["letters"] < 20 or probe["share"] < 0.6 or not probe["script"]:
+        return ""
+    if probe["script"] in expected:
+        return ""
+    return "the text is %s but lang is %s" % (probe["script"], lang)
+
+
+def _path(url):
+    return urllib.parse.urlparse(url).path or url
+
+
+def lang_rows(browser, address, langs):
+    """The language rows for the languages asked for: L1-L8 are tested, L9-L11 need a person."""
+    rows = []
+    browser.open(address)
+    base = browser.call(LANG_BASICS)
+    own = _primary(base["lang"])
+
+    found = []
+    if not base["lang"]:
+        found.append("no lang on <html>")
+    elif not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", base["lang"]):
+        found.append("lang=%s is not a valid language code" % base["lang"])
+    else:
+        found += [p for p in [_script_problem(base, base["lang"])] if p]
+    rows.append(("L1", "Page language is declared and matches its text", "red" if found else "green",
+                 _few(found) if found else "lang=%s fits the text" % base["lang"]))
+
+    found = []
+    if base["charset"].upper() != "UTF-8":
+        found.append("the page is %s, not UTF-8" % base["charset"])
+    if base["mojibake"]:
+        found.append("garbled characters in the text, a sign of the wrong encoding")
+    rows.append(("L2", "Text is UTF-8 and nothing is garbled", "red" if found else "green",
+                 _few(found) if found else "UTF-8 and no garbled characters"))
+
+    alternates = {}
+    for a in base["alternates"]:
+        alternates.setdefault(_primary(a["lang"]), a["href"])
+    wanted = [l for l in langs if _primary(l) != own]
+    missing = [l for l in wanted if _primary(l) not in alternates]
+    if not wanted:
+        rows.append(("L3", "Other languages are offered and linked", "na", "Only the page's own language was asked for"))
+    else:
+        rows.append(("L3", "Other languages are offered and linked", "orange" if missing else "green",
+                     "No hreflang link for: %s" % ", ".join(missing) if missing
+                     else "Every language asked for has an hreflang link"))
+
+    problems, checked = [], 0
+    for lang in wanted:
+        href = alternates.get(_primary(lang))
+        if not href or checked >= 6:
+            continue
+        checked += 1
+        try:
+            browser.open(href, settle=0.3)
+            other = browser.call(LANG_BASICS)
+        except ChromeError as e:
+            problems.append("%s could not be opened (%s)" % (_path(href), e))
+            continue
+        if _primary(other["lang"]) != _primary(lang):
+            problems.append("%s: lang is %s, expected %s" % (_path(href), other["lang"] or "missing", lang))
+        elif is_rtl(lang) and other["direction"] != "rtl":
+            problems.append("%s: reads left to right, set dir=\"rtl\"" % _path(href))
+        else:
+            more = _script_problem(other, other["lang"])
+            if more:
+                problems.append("%s: %s" % (_path(href), more))
+    if not checked:
+        rows.append(("L4", "Each language page declares its language and direction", "na", "No language pages to open"))
+    else:
+        rows.append(("L4", "Each language page declares its language and direction", "red" if problems else "green",
+                     _few(problems) if problems else "Language and direction are right on %d page(s)" % checked))
+
+    if not any(is_rtl(l) for l in langs):
+        for key, name in (("L5", "Layout survives right-to-left"), ("L6", "Layout mirrors in right-to-left"),
+                          ("L7", "Free-text fields accept either direction")):
+            rows.append((key, name, "na", "No right-to-left language asked for (for example --lang ar)"))
+    else:
+        broke, stuck, fields, total = [], [], [], 0
+        for width in (1280, 375):
+            browser.open(address, screen=_screen(width), settle=0.5)
+            browser.call(UI_HELPERS)
+            ltr, ltr_design = browser.call(LANG_SNAP), browser.call(DESIGN_PROBE)
+            browser.evaluate("document.documentElement.dir = 'rtl'")
+            browser.pump(0.3)
+            rtl, rtl_design = browser.call(LANG_SNAP), browser.call(DESIGN_PROBE)
+            if rtl["extra"] > 1 and ltr["extra"] <= 1:
+                broke += ["%s scrolls sideways when mirrored (%dpx)" % (c, width) for c in (rtl["culprits"] or ["page"])[:2]]
+            broke += ["%s (at %dpx, right-to-left)" % (o, width) for o in rtl_design["overlaps"]
+                      if o not in ltr_design["overlaps"]]
+            if width == 1280:
+                before = {item["i"]: item for item in ltr["items"]}
+                for item in rtl["items"]:
+                    mine = before.get(item["i"])
+                    if mine and mine["ok"] and item["ok"] and abs((rtl["width"] - item["right"]) - mine["left"]) > 12:
+                        stuck.append("%s stays in place instead of mirroring" % item["label"])
+                stuck += ["%s is fixed to the left" % label for label in rtl["lefty"]]
+                fields, total = rtl["fields"], rtl["total"]
+        rows.append(("L5", "Layout survives right-to-left", "red" if broke else "green",
+                     _few(broke) if broke else "No new sideways scroll or overlap when the page is mirrored"))
+        rows.append(("L6", "Layout mirrors in right-to-left", "orange" if stuck else "green",
+                     _few(stuck) if stuck else "Positions and text alignment follow the direction"))
+        rows.append(("L7", "Free-text fields accept either direction",
+                     "na" if not total else ("orange" if fields else "green"),
+                     "No free-text fields on this page" if not total else
+                     (_few(fields) + " has no dir=\"auto\"" if fields else "Every free-text field sets its own direction")))
+
+    browser.open(address, screen=_screen(375), settle=0.5)
+    browser.call(UI_HELPERS)
+    first = browser.call(LANG_OVERFLOW)
+    browser.evaluate(LANG_EXPAND)
+    browser.pump(0.3)
+    second = browser.call(LANG_OVERFLOW)
+    seen = {c["i"] for c in first["clipped"]}
+    grew = [c["label"] for c in second["clipped"] if c["i"] not in seen]
+    if second["extra"] > 1 and first["extra"] <= 1:
+        grew.append("the page scrolls sideways")
+    rows.append(("L8", "Longer translations fit", "orange" if grew else "green",
+                 _few(grew) + " when text is 40% longer" if grew else "Nothing overflows when text is 40% longer"))
+
+    for key, name, passes in LANG_HUMAN:
+        rows.append((key, name, "human", "Needs a person: " + passes))
+    return rows
+
+
 # ---------------------------------------------------------------- 11. Compare two scorecards
 
 # | number | touch-point | status | ...
@@ -2366,9 +2620,19 @@ def cmd_run(args):
     if not os.path.isdir(args.project):
         print("shiplist.py: error: no such folder: " + args.project, file=sys.stderr)
         return 2
-    for flag in ("mobile", "lang"):
+    for flag in ("mobile",):
         if getattr(args, flag):
             print("--%s arrives in a later stage and is not run yet." % flag)
+    langs = []
+    if args.lang:
+        try:
+            langs = parse_langs(args.lang)
+        except ValueError as e:
+            print("shiplist.py: error: --lang: %s" % e, file=sys.stderr)
+            return 2
+        if not args.url:
+            print("--lang needs --url: it tests the live page in Chrome. Nothing was run for it.")
+            langs = []
     wcag_wanted = bool(args.wcag)
     if wcag_wanted and not args.url:
         print("--wcag needs --url: it tests the live page in Chrome. Nothing was run for it.")
@@ -2383,19 +2647,25 @@ def cmd_run(args):
         if prompts:
             text += "\n\n" + prompts
     code = exit_code(results)
-    if wcag_wanted:
+    if wcag_wanted or langs:
+        wcag, said = [], []
         browser = Browser()
         try:
             browser.start()
-            wcag = wcag_rows(browser, args.url)
+            if wcag_wanted:
+                wcag = wcag_rows(browser, args.url)
+            if langs:
+                said = lang_rows(browser, args.url, langs)
         except ChromeError as e:
-            wcag = []
             print(str(e), file=sys.stderr)
         finally:
             browser.close()
-        if wcag and not args.json:
-            text += "\n\n" + render_wcag(wcag)
-        if any(r[2] == "red" for r in wcag):
+        if not args.json:
+            if wcag:
+                text += "\n\n" + render_wcag(wcag)
+            if said:
+                text += "\n\n" + render_langs(said)
+        if any(r[2] == "red" for r in wcag + said):
             code = code or 1
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
@@ -2419,11 +2689,12 @@ def build_parser():
     run_.add_argument("--json", action="store_true", help="print JSON instead of the table")
     run_.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows in Chrome (needs --url)")
     run_.add_argument("--mobile", action="store_true", help="mobile app tests (later stage)")
-    run_.add_argument("--lang", help="languages to test, e.g. en,ar (later stage)")
+    run_.add_argument("--lang", help="also test these languages in Chrome, e.g. en,ar,de (needs --url)")
     run_.set_defaults(func=cmd_run)
     ui = sub.add_parser("ui", help="open a page in Chrome and test how it looks and behaves")
     ui.add_argument("address", help="http(s):// address, or file:// for a local page")
     ui.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows")
+    ui.add_argument("--lang", help="also test these languages, for example en,ar,de")
     ui.set_defaults(func=cmd_ui)
     lst = sub.add_parser("list", help="the 98 items and which ones a program tests")
     lst.set_defaults(func=cmd_list)

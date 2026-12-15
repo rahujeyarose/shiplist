@@ -77,6 +77,30 @@ python3 shiplist/shiplist.py ui https://your-site.example --wcag
 | W15 | Help is in the same place on every page (3.2.6) | Needs a person |
 | W16 | Nothing is asked for twice (3.3.7) | Needs a person |
 
+## Languages and right-to-left (optional)
+
+Add `--lang` with the languages you serve. It works with `ui`, and with `run` together with `--url`. Rows L1 to L4 and L8 run for any language. Rows L5 to L7 run only when one of the languages reads right to left (Arabic, Hebrew, Persian, Urdu and a few more), by turning the page around in Chrome and comparing it with the original.
+
+```bash
+python3 shiplist/shiplist.py ui https://your-site.example --lang en,ar,de
+```
+
+| # | Check | Passes when |
+|---|---|---|
+| L1 | Page language is declared and matches its text | `lang` is a valid code and the script of the text fits it |
+| L2 | Text is UTF-8 and nothing is garbled | The page is UTF-8 and shows no signs of broken characters |
+| L3 | Other languages are offered and linked | Each language asked for has an `hreflang` link from the page |
+| L4 | Each language page declares its language and direction | Each linked page has the right `lang`, and `dir="rtl"` where it reads right to left |
+| L5 | Layout survives right-to-left | Mirroring the page adds no sideways scroll and no overlapping controls |
+| L6 | Layout mirrors in right-to-left | Buttons, links and images swap sides, and no text is stuck to the left |
+| L7 | Free-text fields accept either direction | Text fields set `dir="auto"` so typing in either direction works |
+| L8 | Longer translations fit | Nothing overflows when every text is made 40% longer |
+| L9 | Dates, numbers and currency follow the language | Needs a person |
+| L10 | Plurals and word order come from the translation system | Needs a person |
+| L11 | A native speaker has reviewed the translations | Needs a person |
+
+These are layout, encoding and markup tests. They cannot judge whether a translation is right, whether an arrow or icon should be flipped, or how Chrome compares with Safari for a given script.
+
 ## Check the rest by hand
 
 | # | Check | Passes when |

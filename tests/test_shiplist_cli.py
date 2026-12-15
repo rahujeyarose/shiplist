@@ -190,6 +190,19 @@ class Items(unittest.TestCase):
         self.assertIn("of 98", text)
         self.assertIn("API keys are out of the frontend", text)
 
+    def test_items_a_browser_can_partly_test_name_the_rows_that_do(self):
+        counts = compare.item_counts()
+        self.assertEqual(counts["browser"], 3)
+        self.assertEqual(counts["later"], 3)
+        text = compare.render_list()
+        self.assertIn("It works on phones: partly tested in Chrome by U9, U10, R1-R5", text)
+        self.assertIn("Character encoding is correct: partly tested in Chrome by L2", text)
+        source = (ROOT / "shiplist.py").read_text(encoding="utf-8")
+        for section, group, title, link, how in compare.ITEMS:
+            for row in how.get("rows", ()):
+                if row[0] in "URPWL" and "-" not in row:
+                    self.assertRegex(source, r'"%s", "' % row, title)
+
     def test_the_list_command_prints_it(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
