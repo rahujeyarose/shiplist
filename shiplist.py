@@ -1909,10 +1909,11 @@ def ui_rows(browser, address):
     return rows
 
 
-UI_MARK = {"green": "🟢 Green", "orange": "🟠 Orange", "red": "🔴 Red", "na": "⚪ N/A", "untested": "⚪ Not tested"}
+UI_MARK = {"green": "🟢 Green", "orange": "🟠 Orange", "red": "🔴 Red", "na": "⚪ N/A", "untested": "⚪ Not tested",
+           "human": "🧑 Needs a human"}
 
 
-def render_ui(address, rows, design=()):
+def render_ui(address, rows, design=(), wcag=()):
     count = collections.Counter(r[2] for r in list(rows) + list(design))
     out = ["# Shiplist UI and design: %s" % address, "",
            "%s %d · %s %d · %s %d · %s %d" % (UI_MARK["green"], count["green"], UI_MARK["orange"], count["orange"],
@@ -1922,7 +1923,16 @@ def render_ui(address, rows, design=()):
     if design:
         out += ["", "## Responsiveness and light and dark", "", "| # | Test | Result | Evidence |", "|---|---|---|---|"]
         out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in design]
+    if wcag:
+        out += ["", render_wcag(wcag)]
     out += ["", "Tested in Chrome only. The rest needs a person: see UI.md."]
+    return "\n".join(out)
+
+
+def render_wcag(wcag):
+    out = ["## WCAG 2.2 (optional)", "", "| # | Test | Result | Evidence |", "|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in wcag]
+    out += ["", "Automatic tests cover part of WCAG 2.2 AA. Passing them is not a claim of conformance."]
     return "\n".join(out)
 
 
@@ -1936,13 +1946,14 @@ def cmd_ui(args):
         browser.start()
         rows = ui_rows(browser, address)
         design = design_rows(browser, address)
+        wcag = wcag_rows(browser, address) if args.wcag else []
     except ChromeError as e:
         print(str(e), file=sys.stderr)
         return 2
     finally:
         browser.close()
-    print(render_ui(address, rows, design))
-    return 1 if any(r[2] == "red" for r in rows + design) else 0
+    print(render_ui(address, rows, design, wcag))
+    return 1 if any(r[2] == "red" for r in rows + design + wcag) else 0
 
 
 # ---------------------------------------------------------------- 15. Responsiveness (R) and light/dark polarity (P)
@@ -2130,6 +2141,152 @@ def design_rows(browser, address):
     return rows
 
 
+# ---------------------------------------------------------------- 16. WCAG 2.2 rows (W), optional
+
+WCAG_PROBE = r"""() => {
+  const sh = __shiplist;
+  const all = [...document.querySelectorAll("body *")].filter((el) => sh.seen(el));
+  const byId = (id) => document.getElementById(id);
+  const fields = all.filter((el) => el.matches("input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea"));
+  const unlabelled = fields.filter((el) => {
+    if (el.getAttribute("aria-label")?.trim()) return false;
+    const by = el.getAttribute("aria-labelledby");
+    if (by && by.split(/\s+/).some((id) => byId(id)?.textContent.trim())) return false;
+    if (el.labels && el.labels.length) return false;
+    return !el.getAttribute("title")?.trim();
+  }).map(sh.label);
+  const IDENTITY = /^(e-?mail|tel|phone|first|last|full|given|family|name|user|address|street|city|zip|postal|cc-|card)/i;
+  const noAutocomplete = fields.filter((el) => el.tagName === "INPUT" && !el.hasAttribute("autocomplete") &&
+    (/^(email|tel|password)$/.test(el.type) || IDENTITY.test(el.name || el.id || ""))).map(sh.label);
+  const skip = !!document.querySelector("main,[role=main]") ||
+    /skip|jump/i.test((document.querySelector("a[href^='#']")?.textContent || "")) && document.querySelector("a[href]") === document.querySelector("a[href^='#']");
+  const GENERIC = /^(click here|here|read more|more|learn more|this|link|click|details)$/i;
+  const links = all.filter((el) => el.matches("a[href]") && !el.getAttribute("aria-label") && GENERIC.test(el.textContent.trim())).map(sh.label);
+  const levels = all.filter((el) => /^H[1-6]$/.test(el.tagName)).map((el) => +el.tagName[1]);
+  const skipped = [];
+  levels.forEach((n, i) => { if (i && n > levels[i - 1] + 1) skipped.push("h" + levels[i - 1] + " to h" + n); });
+  const TARGETS = "a[href],button,input:not([type=hidden]):not([type=radio]):not([type=checkbox]),select,textarea,summary,[role=button]";
+  const targets = all.filter((el) => el.matches(TARGETS)).filter((el) => {
+    const inText = getComputedStyle(el).display === "inline" && el.parentElement.textContent.trim().length > el.textContent.trim().length;
+    return !inText;
+  });
+  const small = targets.filter((el) => {
+    const r = el.getBoundingClientRect();
+    if (Math.min(r.width, r.height) >= 24) return false;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    // too small is allowed only when a 24px circle around it touches no other target
+    return targets.some((other) => {
+      if (other === el || other.contains(el) || el.contains(other)) return false;
+      const o = other.getBoundingClientRect();
+      const dx = Math.max(o.left - cx, 0, cx - o.right), dy = Math.max(o.top - cy, 0, cy - o.bottom);
+      return Math.hypot(dx, dy) < 12;
+    });
+  }).map(sh.label);
+  const named = all.filter((el) => el.getAttribute("aria-label") && el.innerText && el.innerText.trim()).filter((el) =>
+    !el.getAttribute("aria-label").toLowerCase().includes(el.innerText.trim().toLowerCase().replace(/\s+/g, " "))).map(sh.label);
+  const passwords = all.filter((el) => el.matches("input[type=password]"));
+  const paste = passwords.filter((el) => {
+    const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    const allowed = el.dispatchEvent(ev);
+    return !allowed || /^off$/i.test(el.getAttribute("autocomplete") || "");
+  }).map((el) => sh.label(el) + (/^off$/i.test(el.getAttribute("autocomplete") || "") ? " has autocomplete off" : " blocks paste"));
+  const media = [...document.querySelectorAll("video,audio,marquee,blink")];
+  const autoplay = media.filter((el) => /^(MARQUEE|BLINK)$/.test(el.tagName) || (el.hasAttribute("autoplay") && !el.hasAttribute("controls"))).map(sh.label);
+  const videos = [...document.querySelectorAll("video")];
+  const uncaptioned = videos.filter((v) => !v.querySelector("track[kind=captions],track[kind=subtitles]")).map(sh.label);
+  const bad = [];
+  document.querySelectorAll("[aria-labelledby],[aria-describedby],[aria-controls],[aria-owns]").forEach((el) => {
+    for (const attr of ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns"])
+      (el.getAttribute(attr) || "").split(/\s+/).filter(Boolean).forEach((id) => { if (!byId(id)) bad.push(sh.label(el) + " " + attr + " points at missing #" + id); });
+  });
+  document.querySelectorAll("[aria-hidden=true]").forEach((el) => {
+    if (el.matches(sh.FOCUSABLE) || el.querySelector(sh.FOCUSABLE.split(",").map((s) => s + ":not([tabindex='-1'])").join(",")))
+      bad.push(sh.label(el) + " is hidden from screen readers but can be tabbed to");
+  });
+  return { unlabelled, fieldCount: fields.length, noAutocomplete, skip, links, skipped, small, named,
+           passwordCount: passwords.length, paste, mediaCount: media.length, autoplay, videoCount: videos.length,
+           uncaptioned, bad };
+}"""
+
+WCAG_COVERED = r"""() => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight || r.width === 0) return null;
+  const top = document.elementFromPoint(cx, cy);
+  if (!top || el.contains(top) || top.contains(el)) return null;
+  return __shiplist.label(el) + " is hidden behind " + __shiplist.label(top);
+}"""
+
+WCAG_CLIPPED = r"""() => [...document.querySelectorAll("body *")].map((el, i) => ({ el, i })).filter(({ el }) => {
+  if (!__shiplist.seen(el) || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 1)) return false;
+  const s = getComputedStyle(el);
+  return el.clientWidth > 8 && (/^(hidden|clip)$/.test(s.overflowX) || /^(hidden|clip)$/.test(s.overflowY)) &&
+    (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+}).map(({ el, i }) => ({ i, label: __shiplist.label(el) }))"""
+
+WCAG_SPACING = ("(() => { const s = document.createElement('style'); s.textContent = '*{line-height:1.5 !important;"
+                "letter-spacing:.12em !important;word-spacing:.16em !important} p{margin-bottom:2em !important}'; "
+                "document.head.appendChild(s); })()")
+
+HUMAN_2_2 = (("W14", "Dragging has a click alternative (2.5.7)", "Anything done by dragging can also be done with a click or key"),
+             ("W15", "Help is in the same place on every page (3.2.6)", "Contact, chat or help links keep their position across pages"),
+             ("W16", "Nothing is asked for twice (3.3.7)", "A step never asks again for what the person already entered"))
+
+
+def wcag_rows(browser, address):
+    """The WCAG 2.2 rows that a program can test (W1-W13) and the new 2.2 rules that need a person (W14-W16)."""
+    rows = []
+    browser.open(address)
+    browser.call(UI_HELPERS)
+    probe = browser.call(WCAG_PROBE)
+    stops = browser.call(UI_LOOKS)
+    hidden = []
+    for _ in range(min(stops + 2, 40)):
+        browser.press("Tab", "Tab", 9)
+        browser.pump(0.15)
+        found = browser.call(WCAG_COVERED)
+        if found:
+            hidden.append(found)
+    before = {c["i"] for c in browser.call(WCAG_CLIPPED)}
+    browser.evaluate(WCAG_SPACING)
+    browser.pump(0.2)
+    broken = [c["label"] for c in browser.call(WCAG_CLIPPED) if c["i"] not in before]
+
+    def row(key, name, found, bad, good, applies=True, nothing=""):
+        if not applies:
+            rows.append((key, name, "na", nothing))
+        else:
+            rows.append((key, name, bad if found else "green", _few(found) if found else good))
+
+    row("W1", "Form fields have labels (1.3.1)", probe["unlabelled"], "red", "Every field has a label",
+        probe["fieldCount"] > 0, "No form fields on this page")
+    rows.append(("W2", "Identity fields say what they are for (1.3.5)", "orange" if probe["noAutocomplete"] else "green",
+                 _few(probe["noAutocomplete"]) if probe["noAutocomplete"] else "Email, phone and password fields carry autocomplete"))
+    rows.append(("W3", "There is a way to skip repeated blocks (2.4.1)", "green" if probe["skip"] else "orange",
+                 "A main landmark or a skip link is present" if probe["skip"] else "No <main> and no skip link"))
+    row("W4", "Link text says where it goes (2.4.4)", probe["links"], "orange", "No link says only 'click here' or 'more'")
+    row("W5", "Headings do not skip levels (1.3.1)", probe["skipped"], "orange", "Heading levels go down one at a time")
+    row("W6", "Focus is not hidden behind other content (2.4.11)", hidden, "red", "Every Tab stop stays visible")
+    row("W7", "Targets are 24px or have space around them (2.5.8)", probe["small"], "orange",
+        "Small targets have 24px of clear space")
+    row("W8", "Visible text is part of the accessible name (2.5.3)", probe["named"], "orange",
+        "Every aria-label contains the words shown")
+    row("W9", "Sign-in allows paste and password managers (3.3.8)", probe["paste"], "red",
+        "Password fields accept paste and autofill", probe["passwordCount"] > 0, "No password field on this page")
+    row("W10", "Text spacing does not break the page (1.4.12)", broken, "orange", "Nothing is cut off with looser spacing")
+    row("W11", "Moving and autoplay media can be stopped (2.2.2)", probe["autoplay"], "orange",
+        "Media has controls and nothing scrolls on its own", probe["mediaCount"] > 0, "No video, audio or marquee")
+    row("W12", "Video has captions (1.2.2)", probe["uncaptioned"], "orange", "Every video has a captions track",
+        probe["videoCount"] > 0, "No video on this page")
+    row("W13", "ARIA references point at something real (4.1.2)", probe["bad"], "red",
+        "Every aria reference resolves and nothing focusable is hidden")
+    for key, name, passes in HUMAN_2_2:
+        rows.append((key, name, "human", "Needs a person: " + passes))
+    return rows
+
+
 # ---------------------------------------------------------------- 11. Compare two scorecards
 
 # | number | touch-point | status | ...
@@ -2209,9 +2366,13 @@ def cmd_run(args):
     if not os.path.isdir(args.project):
         print("shiplist.py: error: no such folder: " + args.project, file=sys.stderr)
         return 2
-    for flag in ("wcag", "mobile", "lang"):
+    for flag in ("mobile", "lang"):
         if getattr(args, flag):
             print("--%s arrives in a later stage and is not run yet." % flag)
+    wcag_wanted = bool(args.wcag)
+    if wcag_wanted and not args.url:
+        print("--wcag needs --url: it tests the live page in Chrome. Nothing was run for it.")
+        wcag_wanted = False
     ctx = {"project": args.project, "url": args.url, "build": args.build, "apis": args.api, "no_osv": args.no_osv}
     results = run_checks(ctx)
     if args.json:
@@ -2221,11 +2382,26 @@ def cmd_run(args):
         prompts = fix_prompts(results)
         if prompts:
             text += "\n\n" + prompts
+    code = exit_code(results)
+    if wcag_wanted:
+        browser = Browser()
+        try:
+            browser.start()
+            wcag = wcag_rows(browser, args.url)
+        except ChromeError as e:
+            wcag = []
+            print(str(e), file=sys.stderr)
+        finally:
+            browser.close()
+        if wcag and not args.json:
+            text += "\n\n" + render_wcag(wcag)
+        if any(r[2] == "red" for r in wcag):
+            code = code or 1
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(text + "\n")
     print(text)
-    return exit_code(results)
+    return code
 
 
 def build_parser():
@@ -2241,12 +2417,13 @@ def build_parser():
     run_.add_argument("--no-osv", action="store_true", dest="no_osv",
                       help="do not look packages up on osv.dev (only names and versions are ever sent there)")
     run_.add_argument("--json", action="store_true", help="print JSON instead of the table")
-    run_.add_argument("--wcag", action="store_true", help="WCAG 2.2 tests (later stage)")
+    run_.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows in Chrome (needs --url)")
     run_.add_argument("--mobile", action="store_true", help="mobile app tests (later stage)")
     run_.add_argument("--lang", help="languages to test, e.g. en,ar (later stage)")
     run_.set_defaults(func=cmd_run)
     ui = sub.add_parser("ui", help="open a page in Chrome and test how it looks and behaves")
     ui.add_argument("address", help="http(s):// address, or file:// for a local page")
+    ui.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows")
     ui.set_defaults(func=cmd_ui)
     lst = sub.add_parser("list", help="the 98 items and which ones a program tests")
     lst.set_defaults(func=cmd_list)

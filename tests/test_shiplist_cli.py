@@ -129,7 +129,7 @@ class Run(unittest.TestCase):
 
     def test_later_stage_flags_say_so_instead_of_pretending(self):
         with tempfile.TemporaryDirectory() as tmp:
-            code, out, err = self.go(tmp, "--wcag")
+            code, out, err = self.go(tmp, "--mobile")
         self.assertIn("later stage", out + err)
 
     def test_help_names_every_subcommand(self):

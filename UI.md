@@ -50,6 +50,33 @@ These run in the same command and always run. They are separate rows so the numb
 
 Pictures and logos that are image files are not judged: the check cannot see inside them, so look at them in dark mode yourself.
 
+## WCAG 2.2 (optional)
+
+Add `--wcag` to the same command, or to `run` together with `--url`. The rows are tested in Chrome and shown in their own table. They never change your score. Passing them is not a claim of WCAG conformance: they cover the parts of level A and AA that a program can see.
+
+```bash
+python3 shiplist/shiplist.py ui https://your-site.example --wcag
+```
+
+| # | Check | Passes when |
+|---|---|---|
+| W1 | Form fields have labels (1.3.1) | Every field has a label, an aria-label or a title |
+| W2 | Identity fields say what they are for (1.3.5) | Email, phone, password and name fields carry an autocomplete value |
+| W3 | There is a way to skip repeated blocks (2.4.1) | The page has a main landmark or a skip link |
+| W4 | Link text says where it goes (2.4.4) | No link says only "click here" or "more" |
+| W5 | Headings do not skip levels (1.3.1) | Heading levels go down one at a time |
+| W6 | Focus is not hidden behind other content (2.4.11) | Tabbing never lands under a fixed bar or banner |
+| W7 | Targets are 24px or have space around them (2.5.8) | A target under 24 pixels has no other target within a 24 pixel circle |
+| W8 | Visible text is part of the accessible name (2.5.3) | Every aria-label contains the words shown on the control |
+| W9 | Sign-in allows paste and password managers (3.3.8) | Password fields accept paste and do not turn autocomplete off |
+| W10 | Text spacing does not break the page (1.4.12) | Nothing is cut off when line, letter and word spacing are loosened |
+| W11 | Moving and autoplay media can be stopped (2.2.2) | Autoplaying media has controls and nothing scrolls on its own |
+| W12 | Video has captions (1.2.2) | Every video has a captions or subtitles track |
+| W13 | ARIA references point at something real (4.1.2) | aria-labelledby and similar point at real ids, and nothing hidden can be tabbed to |
+| W14 | Dragging has a click alternative (2.5.7) | Needs a person |
+| W15 | Help is in the same place on every page (3.2.6) | Needs a person |
+| W16 | Nothing is asked for twice (3.3.7) | Needs a person |
+
 ## Check the rest by hand
 
 | # | Check | Passes when |
