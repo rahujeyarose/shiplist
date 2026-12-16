@@ -26,8 +26,10 @@ import math
 import os
 import re
 import select
+import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -2957,6 +2959,263 @@ def render_mobile(rows, note=""):
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- 19. Watch and schedule
+
+WATCH_STATE = ".shiplist-watch.json"
+WATCH_WORKFLOW = os.path.join(".github", "workflows", "uptime.yml")
+CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
+SAFE_ADDRESS = re.compile(r"^https?://[A-Za-z0-9._~:/?#\[\]@!$&()*+,;=%-]+$")
+UNSAFE_WORDS = re.compile(r"[\x00-\x1f\x7f{}$\\#\"`]|: |:$")
+
+
+def parse_every(text):
+    """'30s', '5m' or '2h' as seconds. Raises ValueError for anything else."""
+    found = re.match(r"^(\d+)([smh])$", str(text).strip())
+    seconds = int(found.group(1)) * {"s": 1, "m": 60, "h": 3600}[found.group(2)] if found else 0
+    if seconds <= 0:
+        raise ValueError(text)
+    return seconds
+
+
+def watch_look(address, words, timeout):
+    """None if the page is fine, otherwise a short reason."""
+    request = urllib.request.Request(address, headers={"User-Agent": "shiplist-watch"})
+    try:
+        with urlopen(request, timeout=timeout) as page:
+            body = page.read(500000).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return "answered with status %d" % e.code
+    except (socket.timeout, TimeoutError):
+        return "did not answer within %g seconds" % timeout
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, (socket.timeout, TimeoutError)):
+            return "did not answer within %g seconds" % timeout
+        return "could not connect (%s)" % type(e.reason).__name__
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        return "could not connect (%s)" % type(e).__name__
+    return None if (not words or words in body) else "answered, but without the expected words"
+
+
+def watch_probe(address, words="", tries=3, wait=20, timeout=15):
+    """None when the site is up. A bad answer is tried again first so one hiccup raises no alarm."""
+    reason = None
+    for attempt in range(max(1, tries)):
+        reason = watch_look(address, words, timeout)
+        if reason is None:
+            return None
+        if attempt < tries - 1:
+            time.sleep(wait)
+    return "%s %s, after %d %s" % (address, reason, tries, "try" if tries == 1 else "tries")
+
+
+def watch_step(state, reason, stamp):
+    """(new state, event). The only events are 'down' (once) and 'recovered' (once)."""
+    if reason and not state.get("down"):
+        return {"down": True, "since": stamp, "reason": reason}, "down"
+    if not reason and state.get("down"):
+        return {"down": False, "since": None}, "recovered"
+    return dict(state), None
+
+
+def load_watch_state(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {"down": False, "since": None}
+    except (OSError, ValueError):
+        return {"down": False, "since": None}
+
+
+def save_watch_state(path, state):
+    folder = os.path.dirname(os.path.abspath(path))
+    handle, temp = tempfile.mkstemp(dir=folder, prefix=".shiplist-watch-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        os.replace(temp, path)
+    except OSError:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+
+
+def send_webhook(url, text):
+    """Tell the owner. Returns None, or a short sentence saying why it did not arrive."""
+    request = urllib.request.Request(url, data=json.dumps({"text": text}).encode("utf-8"), method="POST",
+                                     headers={"Content-Type": "application/json", "User-Agent": "shiplist-watch"})
+    try:
+        with urlopen(request, timeout=10):
+            return None
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        return "Could not reach the webhook (%s)." % type(getattr(e, "reason", None) or e).__name__
+
+
+def cmd_watch(args):
+    if not is_web(args.address):
+        print("The address must start with http:// or https://")
+        return 2
+    if args.webhook and not is_web(args.webhook):
+        print("The webhook must start with http:// or https://")
+        return 2
+    try:
+        every = parse_every(args.every)
+    except ValueError:
+        print("--every needs a number and s, m or h, for example 30s, 5m or 1h")
+        return 2
+    path = None if args.no_state else args.state
+    state = load_watch_state(path) if path else {"down": False, "since": None}
+    rounds, code = 0, 0
+    try:
+        while True:
+            reason = watch_probe(args.address, args.words, args.tries, args.wait, args.timeout)
+            state, event = watch_step(state, reason, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            print(reason or "up")
+            if event:
+                message = ("DOWN: " + reason) if event == "down" else \
+                    "RECOVERED: %s is answering again" % args.address
+                print(message)
+                if args.webhook:
+                    problem = send_webhook(args.webhook, message)
+                    if problem:
+                        print(problem)
+            if path:
+                save_watch_state(path, state)
+            code = 1 if reason else 0
+            rounds += 1
+            if args.once or (args.times and rounds >= args.times):
+                break
+            time.sleep(every)
+    except KeyboardInterrupt:
+        print("Stopped.")
+    return code
+
+
+def cron_expression(seconds, least):
+    """A five-field schedule for a whole number of minutes or hours. Raises ValueError with the reason."""
+    if seconds % 60:
+        raise ValueError("--every must be a whole number of minutes or hours")
+    minutes = seconds // 60
+    if minutes < least:
+        raise ValueError("--every cannot be shorter than %d minutes here" % least)
+    if minutes < 60:
+        return "*/%d * * * *" % minutes
+    if minutes % 60 == 0 and minutes // 60 < 24:
+        return "0 */%d * * *" % (minutes // 60)
+    raise ValueError("--every must be under an hour in minutes, or 1 to 23 whole hours")
+
+
+def github_workflow(address, words, cron, script):
+    quoted = lambda s: s.replace("'", "''")
+    return """# Written by: python3 shiplist.py schedule github
+# Loads the site on a schedule. If it stops answering, this opens an issue (GitHub
+# emails the owner) and fails the run (GitHub emails that too). When the site is
+# back, the issue is closed. GitHub starts scheduled runs on a best-effort basis,
+# so an alert can be some minutes late, and it pauses them after 60 days with no
+# activity in the repository.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '{cron}'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Address to load, to test the alert
+        default: '{url}'
+      words:
+        description: Words that must be on that page
+        default: '{words}'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: {pin}
+        with:
+          persist-credentials: false
+          sparse-checkout: {script}
+      - name: Load the site, and raise or clear the alert
+        env:
+          GH_TOKEN: ${{{{ github.token }}}}
+          GH_REPO: ${{{{ github.repository }}}}
+          URL: ${{{{ inputs.url || '{url}' }}}}
+          WORDS: ${{{{ inputs.words || '{words}' }}}}
+        run: |
+          set +e
+          reason=$(python3 {script} watch "$URL" --words "$WORDS" --once --no-state)
+          status=$?
+          set -e
+          open=$(gh issue list --label uptime --state open --json number --jq '.[0].number // empty')
+          if [ "$status" -ne 0 ]; then
+            echo "$reason"
+            if [ -z "$open" ]; then
+              gh label create uptime --color d93f0b --description "The site stopped answering" 2>/dev/null || true
+              gh issue create --label uptime --title "Uptime alert: $URL is not answering" \\
+                --body "$reason. This issue closes by itself when the site answers again."
+            fi
+            exit 1
+          fi
+          echo "$reason"
+          if [ -n "$open" ]; then
+            gh issue close "$open" --comment "The site is answering again."
+          fi
+""".format(cron=cron, url=quoted(address), words=quoted(words), pin=CHECKOUT_PIN, script=script)
+
+
+def cmd_schedule(args):
+    if not is_web(args.address) or re.search(r"[\x00-\x1f\x7f]", args.address) or \
+            (args.kind == "github" and not SAFE_ADDRESS.match(args.address)):
+        print("The address must start with http:// or https:// and use only plain address characters.")
+        return 2
+    if args.kind == "github" and UNSAFE_WORDS.search(args.words or ""):
+        print("The words cannot contain { } $ \\ # \" ` a line break, or a colon followed by a space.")
+        return 2
+    try:
+        seconds = parse_every(args.every)
+        cron = cron_expression(seconds, 5 if args.kind == "github" else 1)
+    except ValueError as e:
+        print(str(e) if str(e) != args.every else "--every needs a number and s, m or h, for example 5m or 1h")
+        return 2
+    if args.kind == "cron":
+        if args.webhook and not is_web(args.webhook):
+            print("The webhook must start with http:// or https://")
+            return 2
+        parts = ["python3", os.path.abspath(__file__), "watch", args.address, "--once",
+                 "--state", os.path.join(os.getcwd(), WATCH_STATE)]
+        if args.words:
+            parts += ["--words", args.words]
+        if args.webhook:
+            parts += ["--webhook", args.webhook]
+        print("Add this line with: crontab -e")
+        print("%s %s" % (cron, " ".join(shlex.quote(p) for p in parts)))
+        print("It only runs while this computer is on. To run when it is off, use: schedule github")
+        return 0
+    script = args.script
+    if not re.match(r"^[A-Za-z0-9._/-]+$", script) or ".." in script.split("/"):
+        print("--script must be a plain path inside the repository, for example shiplist.py")
+        return 2
+    path = args.out or WATCH_WORKFLOW
+    if os.path.exists(path) and not args.force:
+        print("%s already exists. Nothing was changed. Add --force to replace it." % path)
+        return 1
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(github_workflow(args.address, args.words or "", cron, script))
+    print("Wrote %s. Commit it, along with %s, and GitHub runs it every %s." % (path, script, args.every))
+    print("It opens an issue when the site stops answering and closes it when it is back.")
+    return 0
+
+
 # ---------------------------------------------------------------- 11. Compare two scorecards
 
 # | number | touch-point | status | ...
@@ -3128,6 +3387,29 @@ def build_parser():
     cmp_.add_argument("older", help="the earlier scorecard")
     cmp_.add_argument("newer", help="the later scorecard")
     cmp_.set_defaults(func=cmd_compare)
+    watch_ = sub.add_parser("watch", help="load a page on repeat and alert when it stops answering")
+    watch_.add_argument("address", help="http(s):// address to load")
+    watch_.add_argument("--words", default="", help="words that must be on the page")
+    watch_.add_argument("--every", default="5m", help="how often, for example 30s, 5m or 1h (default 5m)")
+    watch_.add_argument("--once", action="store_true", help="look once and exit 1 if it is down")
+    watch_.add_argument("--times", type=int, default=0, help="stop after this many looks (default: never)")
+    watch_.add_argument("--webhook", help="address to POST a JSON {\"text\": ...} message to on down and recovery")
+    watch_.add_argument("--state", default=WATCH_STATE, help="file that remembers if it was down (default %s)" % WATCH_STATE)
+    watch_.add_argument("--no-state", action="store_true", dest="no_state", help="remember nothing between runs")
+    watch_.add_argument("--tries", type=int, default=3, help="looks before it counts as down (default 3)")
+    watch_.add_argument("--wait", type=float, default=20, help="seconds between tries (default 20)")
+    watch_.add_argument("--timeout", type=float, default=15, help="seconds to wait for each answer (default 15)")
+    watch_.set_defaults(func=cmd_watch)
+    sched = sub.add_parser("schedule", help="set up the watch to run on a schedule")
+    sched.add_argument("kind", choices=("github", "cron"), help="github writes a workflow file; cron prints a line")
+    sched.add_argument("address", help="http(s):// address to watch")
+    sched.add_argument("--words", default="", help="words that must be on the page")
+    sched.add_argument("--every", default="5m", help="how often (github: 5m or more)")
+    sched.add_argument("--webhook", help="cron only: address to post alerts to")
+    sched.add_argument("--script", default="shiplist.py", help="github only: where shiplist.py sits in the repository")
+    sched.add_argument("--out", help="github only: write the workflow here instead of %s" % WATCH_WORKFLOW)
+    sched.add_argument("--force", action="store_true", help="github only: replace a workflow that already exists")
+    sched.set_defaults(func=cmd_schedule)
     return parser
 
 
