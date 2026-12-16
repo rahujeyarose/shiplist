@@ -53,6 +53,18 @@ class Page(unittest.TestCase):
         self.assertIn("img-src 'self'", policy)
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
 
+    def test_every_page_has_one_main_landmark_around_its_content(self):
+        for name in ("index.html", "404.html"):
+            page = (ROOT / "site" / name).read_text(encoding="utf-8")
+            self.assertEqual(len(re.findall(r"<main[ >]", page)), 1, name)
+            inside = re.search(r"<main[^>]*>(.*?)</main>", page, re.S).group(1)
+            self.assertIn("<h1", inside, name)
+            self.assertNotIn("<script", inside, name)
+            self.assertNotIn('class="report', inside, name)  # the full-page views are laid over it, not inside it
+        inside = re.search(r"<main[^>]*>(.*?)</main>", self.page, re.S).group(1)
+        for part in ('class="stage"', 'class="who"', 'class="go"', 'class="sample"'):
+            self.assertIn(part, inside)
+
     def test_the_old_parking_address_goes_home(self):
         # the domain's parking page sent visitors to /lander, and browsers remember it
         config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
