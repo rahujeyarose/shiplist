@@ -54,9 +54,16 @@ python3 shiplist/shiplist.py compare scorecard-before.md scorecard-after.md
 
 ## What it sends
 
-- To **your site**, only GET, HEAD and OPTIONS requests.
+- To **your site**, only GET, HEAD and OPTIONS requests. The Chrome tests block every other method, and `watch` only loads the page.
 - To **osv.dev**, only package names and versions from your lockfiles, to look up known problems. Add `--no-osv` to skip that.
-- Nowhere else. It changes nothing in your project and never prints a secret value, only the file and the rule that matched.
+- To **a webhook, only if you give one** to `watch --webhook`: a short message saying your site is down or back, which includes the address you are watching. It goes to the address you chose and nowhere else.
+- Nowhere else. No account, no telemetry, nothing sent to the shiplist author.
+
+## What it keeps
+
+- Chrome tests use a temporary browser profile that is deleted afterwards. Nothing you type or any cookie is kept.
+- `watch` saves one small file, `.shiplist-watch.json`, next to where you run it, holding only whether the site was down and since when.
+- It changes nothing in your project and never prints a secret value, only the file and the rule that matched. `schedule github` writes one workflow file, and only when you run it.
 
 ## Ignore on purpose
 
