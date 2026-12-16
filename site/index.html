@@ -195,15 +195,15 @@ h3{margin-top:56px;color:var(--soft);font-size:12px;font-weight:600;letter-spaci
 <p class="small">Most items don't apply: this is a single static page with no sign-in, database, forms, packages or AI.</p>
 <h3>Critical</h3>
 <ol start="1">
-<li data-status="green"><span class="what"><b>API keys hidden</b><small>Gitleaks found no key formats in the published folder</small></span><span class="mark">Green</span></li>
+<li data-status="green"><span class="what"><b>API keys hidden</b><small>Found no key formats in the published folder (Gitleaks, then shiplist.py)</small></span><span class="mark">Green</span></li>
 <li data-status="green"><span class="what"><b>Environment variables safe</b><small>No tracked .env files; the host holds no environment variables</small></span><span class="mark">Green</span></li>
 <li data-status="na"><span class="what"><b>Sign-in and roles</b><small>No sign-in</small></span><span class="mark">N/A</span></li>
 <li data-status="na"><span class="what"><b>Admin routes protected</b><small>No admin routes</small></span><span class="mark">N/A</span></li>
 <li data-status="na"><span class="what"><b>Own data only</b><small>No user records</small></span><span class="mark">N/A</span></li>
 <li data-status="na"><span class="what"><b>SQL and query injection</b><small>No queries</small></span><span class="mark">N/A</span></li>
 <li data-status="na"><span class="what"><b>Database secured</b><small>No database</small></span><span class="mark">N/A</span></li>
-<li data-status="green"><span class="what"><b>Git history clean</b><small>Gitleaks on the full history</small></span><span class="mark">Green</span></li>
-<li data-status="green"><span class="what"><b>No exposed files</b><small>Only the site folder is published; the scan's file test was blocked</small></span><span class="mark">Green</span></li>
+<li data-status="green"><span class="what"><b>Git history clean</b><small>No key formats in the full history (Gitleaks, then shiplist.py)</small></span><span class="mark">Green</span></li>
+<li data-status="green"><span class="what"><b>No exposed files</b><small>Only the site folder is published; shiplist's file test was blocked by the host</small></span><span class="mark">Green</span></li>
 <li data-status="na"><span class="what"><b>Passwords hashed</b><small>No passwords</small></span><span class="mark">N/A</span></li>
 </ol>
 <h3>Important</h3>

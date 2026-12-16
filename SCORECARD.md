@@ -6,21 +6,21 @@ shiplist run on its own website, as a sample. [See it on the site](https://shipl
 
 🟢 Green 9 · 🟠 Orange 1 · 🔴 Red 0 · ⚫ Black 0 · ⚪ N/A 15
 
-Dated 14 December 2026. It is written by hand and does not update itself. Most items don't apply: the site is a single static page with no sign-in, database, forms, packages or AI.
+Dated 14 December 2026. It is written by hand and does not update itself. Run again with `shiplist.py` on 16 December 2026, it confirmed touch-points 1, 8, 14, 16, 21 and 24 as Green. The host then blocked the live file test, so 9 could not be repeated. Most items don't apply: the site is a single static page with no sign-in, database, forms, packages or AI.
 
 ## Critical
 
 | # | Touch-point | Status | Score | Evidence |
 |---|---|---|---|---|
-| 1 | API keys hidden | 🟢 Green | 6/6 | Gitleaks found no key formats in the published folder |
+| 1 | API keys hidden | 🟢 Green | 6/6 | Found no key formats in the published folder (Gitleaks, then shiplist.py) |
 | 2 | Environment variables safe | 🟢 Green | 6/6 | No tracked `.env` files; the host holds no environment variables |
 | 3 | Sign-in and roles | ⚪ N/A | – | No sign-in |
 | 4 | Admin routes protected | ⚪ N/A | – | No admin routes |
 | 5 | Own data only | ⚪ N/A | – | No user records |
 | 6 | SQL and query injection | ⚪ N/A | – | No queries |
 | 7 | Database secured | ⚪ N/A | – | No database |
-| 8 | Git history clean | 🟢 Green | 6/6 | Gitleaks on the full history |
-| 9 | No exposed files | 🟢 Green | 6/6 | Only the site folder is published; the scan's file test was blocked |
+| 8 | Git history clean | 🟢 Green | 6/6 | No key formats in the full history (Gitleaks, then shiplist.py) |
+| 9 | No exposed files | 🟢 Green | 6/6 | Only the site folder is published; shiplist's file test was blocked by the host |
 | 10 | Passwords hashed | ⚪ N/A | – | No passwords |
 
 ## Important
