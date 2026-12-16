@@ -2,7 +2,10 @@
 
 The [scorecard](REPORT.md) is an AI reading your code. `shiplist.py` is one file that runs real tests for it, with nothing to install except Python 3.9 or newer.
 
-Optional: the [UI, UX and accessibility check](UI.md) tests how your app feels to use.
+Optional, none of which change your score:
+
+- the [UI, UX and accessibility check](UI.md), with `--wcag`, `--lang` and `--mobile` for WCAG 2.2, other languages and mobile apps
+- [`watch`](WATCH.md), which alerts you when your site stops answering
 
 ## What it tests
 
@@ -24,7 +27,7 @@ Optional: the [UI, UX and accessibility check](UI.md) tests how your app feels t
 | 20, 23 | AI spending, indexes | Token limits, and indexes in your migrations |
 | 21 | Security headers | One request to your live address, plus cookie flags and the http to https redirect |
 | 22 | No unused packages | Packages listed but never imported |
-| 24 | Logging and monitoring | A scheduled uptime check, or an error-tracking or logging tool |
+| 24 | Logging and monitoring | A scheduled uptime watch (`schedule github` writes one), or an error-tracking or logging tool |
 
 ## Needs a human
 
@@ -40,6 +43,8 @@ python3 shiplist/shiplist.py run my-app --url https://your-app.com --build my-ap
 ```
 
 For `--api`, pick an address that returns a signed-in user's data. Repeat `--api` to test more than one. Add `--out scorecard.md` to save it, or `--json` to get data instead of a table. Each Red or Black result gets a prompt you can paste into your AI tool to fix it.
+
+Add `--wcag`, `--lang en,ar` or `--mobile` to run those optional rows too. `--wcag` and `--lang` need `--url` and Chrome. `--mobile` reads your project's source and config, and with `--url` also tests the web app.
 
 To see what changed between two runs:
 

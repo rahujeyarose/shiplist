@@ -8,5 +8,6 @@ Each item has the same shape: a title, a stage, **Why it matters**, **Try it** a
 - Keep it to a few lines.
 - Keep it independent of any one product or company.
 - If you add or rename an item, update its link in [LIST.md](LIST.md).
-- After changing `shiplist.py`, run `python3 -m unittest discover -s tests`.
+- `shiplist.py` stays one file that uses only the Python standard library and runs on Python 3.9.
+- After changing `shiplist.py`, write the failing test first, then run `python3 -m unittest discover -s tests`. The full run takes about six minutes.
 - Never include real keys, personal data or instructions for attacking other people's systems.

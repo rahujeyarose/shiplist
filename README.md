@@ -19,7 +19,7 @@ Paste one prompt into your AI coding tool and get a score out of 100, with 25 to
 
 Each Red or Black comes with a prompt to fix it, and you can compare a new scorecard with an old one. In Claude Code, [install it as a skill](REPORT.md#easier-start-with-claude-code) and type `/shiplist`.
 
-Want real tests for leaked keys, exposed files, vulnerable packages, CORS and headers too? **[Run the scan](SCAN.md)**.
+Want real tests for leaked keys, exposed files, vulnerable packages, CORS and headers too? **[Run the scan](SCAN.md)**. It is one file, `shiplist.py`, that needs only Python 3.9 or newer.
 
 ## The basics
 
@@ -62,7 +62,15 @@ Twelve things for any basic AI app. Each says what passing looks like and links 
     There is a limit per user, and a hard budget with your provider where offered.<br>
     How: [AI spending](topics/11-ai-features.md#ai-spending-is-capped)
 
-**Optional: how it feels to use.** A [UI, UX and accessibility check](UI.md) clicks and tabs through your site in a real browser, with a short list to go through by hand.
+**Optional: how it feels to use.** A [UI, UX and accessibility check](UI.md) clicks and tabs through your site in a real browser (Chrome) and tests it at phone, tablet and desktop widths, and in light and dark. Add flags for more, none of which change your score:
+
+- `--wcag` for WCAG 2.2
+- `--lang en,ar,de` for other languages and right-to-left layouts
+- `--mobile` for mobile apps (React Native, Expo, Flutter, Android, iOS) and installable web apps
+
+Anything a program cannot judge shows as **Needs a human**.
+
+**Optional: know when it goes down.** [`watch`](WATCH.md) loads your site on repeat and alerts you when it stops answering and when it is back. `schedule` sets it up on GitHub or cron.
 
 ## Pages to have
 
