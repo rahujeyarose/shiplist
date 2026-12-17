@@ -90,6 +90,8 @@ Permissions: activeTab and scripting.
 - It never changes the page. The probes only read, and anything they add is removed before they finish. Rows that would need to send the page an event or change its styles are left to the desktop tool for that reason.
 - What the page says (an image name, a link label) is shown as plain text. It is never run or drawn as markup.
 
+The same promises are written out in [PRIVACY.md](PRIVACY.md).
+
 ## If you work on it
 
 The page probes are the ones in `shiplist.py`, so the two cannot drift apart. After you change a probe or a row table, regenerate the extension's copy:
