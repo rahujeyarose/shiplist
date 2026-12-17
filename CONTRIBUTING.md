@@ -11,3 +11,13 @@ Each item has the same shape: a title, a stage, **Why it matters**, **Try it** a
 - `shiplist.py` stays one file that uses only the Python standard library and runs on Python 3.9.
 - After changing `shiplist.py`, write the failing test first, then run `python3 -m unittest discover -s tests`. The full run takes about six minutes.
 - Never include real keys, personal data or instructions for attacking other people's systems.
+
+## The browser extension
+
+The page probes in `extension/probes.js` are generated from `shiplist.py`, so there is one copy to change. If you change a probe or a row table in `shiplist.py`, write the extension's copy again:
+
+```bash
+python3 shiplist.py extension --out extension
+```
+
+A test fails if you forget. If you change how a row is decided, change the same decision in `extension/page.js`; another test runs the same probe data through both and fails if the rows differ.

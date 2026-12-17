@@ -1903,15 +1903,16 @@ def ui_rows(browser, address):
     verdict("U2", "Keyboard focus is visible", faint, "red", "Every Tab stop changes how it looks")
     verdict("U3", "Keyboard reaches everything", basics["clickOnly"] + trapped, "red", "Nothing is mouse-only and Tab never sticks")
     verdict("U4", "Controls have names", nameless, "red", "Every control has a name a screen reader can say")
-    verdict("U5", "Images have alt text", basics["images"], "red", "Every visible image has alt text")
+    page = {row[0]: row for row in ui_page_rows(basics)}
+    rows.append(page["U5"])
     verdict("U6", "Text is readable", dim, "red", "Contrast passes in light and dark")
-    verdict("U7", "Page basics", basics["missing"], "red", "Language, title and heading are set")
-    verdict("U8", "Zoom is allowed", basics["zoom"], "red", "Nothing stops people zooming")
+    rows.append(page["U7"])
+    rows.append(page["U8"])
     verdict("U9", "Fits a phone", wide, "red", "No sideways scroll at 375px")
     verdict("U10", "Tap targets are big enough", small, "orange", "At least 24px each")
     verdict("U11", "Reduced motion is respected", moving, "orange", "No long or endless CSS animation")
     verdict("U12", "Loads without errors", load_problems, "red", "No console errors or failed requests")
-    verdict("U13", "In-page links work", basics["broken"], "red", "Every #link has somewhere to go")
+    rows.append(page["U13"])
     return rows
 
 
@@ -2129,12 +2130,10 @@ def design_rows(browser, address):
     rows.append(("R1", "Fits every width", "red" if wide else "green",
                  "; ".join("%dpx: %s" % (w, _few(c)) for w, c in wide.items()) if wide
                  else "No sideways scroll from 320px to 1440px"))
-    rows.append(("R2", "Text is not cut off", "orange" if clipped else "green",
-                 _few(clipped) if clipped else "No text is clipped by its box"))
-    rows.append(("R3", "Text is a readable size", "orange" if tiny else "green",
-                 _few(tiny) if tiny else "Nothing is smaller than 12px"))
-    rows.append(("R4", "Controls do not overlap", "orange" if overlaps else "green",
-                 _few(overlaps) if overlaps else "No button or link sits on top of another"))
+    page = {row[0]: row for row in design_page_rows({"clipped": clipped, "tiny": tiny, "overlaps": overlaps})}
+    rows.append(page["R2"])
+    rows.append(page["R3"])
+    rows.append(page["R4"])
     rows.append(("R5", "Reflows at 200% and 400% zoom", "red" if zoom_scroll else ("orange" if zoom_bars else "green"),
                  "; ".join(zoom_scroll) if zoom_scroll else (_few(zoom_bars) if zoom_bars
                                                               else "Content reflows with no sideways scroll")))
@@ -2167,7 +2166,7 @@ def design_rows(browser, address):
 
 # ---------------------------------------------------------------- 16. WCAG 2.2 rows (W), optional
 
-WCAG_PROBE = r"""() => {
+WCAG_PROBE = r"""(events = true) => {
   const sh = __shiplist;
   const all = [...document.querySelectorAll("body *")].filter((el) => sh.seen(el));
   const byId = (id) => document.getElementById(id);
@@ -2209,7 +2208,7 @@ WCAG_PROBE = r"""() => {
   const named = all.filter((el) => el.getAttribute("aria-label") && el.innerText && el.innerText.trim()).filter((el) =>
     !el.getAttribute("aria-label").toLowerCase().includes(el.innerText.trim().toLowerCase().replace(/\s+/g, " "))).map(sh.label);
   const passwords = all.filter((el) => el.matches("input[type=password]"));
-  const paste = passwords.filter((el) => {
+  const paste = !events ? [] : passwords.filter((el) => {  // sends the page a paste event, so the extension never asks
     const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
     const allowed = el.dispatchEvent(ev);
     return !allowed || /^off$/i.test(el.getAttribute("autocomplete") || "");
@@ -2284,28 +2283,17 @@ def wcag_rows(browser, address):
         else:
             rows.append((key, name, bad if found else "green", _few(found) if found else good))
 
-    row("W1", "Form fields have labels (1.3.1)", probe["unlabelled"], "red", "Every field has a label",
-        probe["fieldCount"] > 0, "No form fields on this page")
-    rows.append(("W2", "Identity fields say what they are for (1.3.5)", "orange" if probe["noAutocomplete"] else "green",
-                 _few(probe["noAutocomplete"]) if probe["noAutocomplete"] else "Email, phone and password fields carry autocomplete"))
-    rows.append(("W3", "There is a way to skip repeated blocks (2.4.1)", "green" if probe["skip"] else "orange",
-                 "A main landmark or a skip link is present" if probe["skip"] else "No <main> and no skip link"))
-    row("W4", "Link text says where it goes (2.4.4)", probe["links"], "orange", "No link says only 'click here' or 'more'")
-    row("W5", "Headings do not skip levels (1.3.1)", probe["skipped"], "orange", "Heading levels go down one at a time")
+    page = {r[0]: r for r in wcag_page_rows(probe)}
+    for key in ("W1", "W2", "W3", "W4", "W5"):
+        rows.append(page[key])
     row("W6", "Focus is not hidden behind other content (2.4.11)", hidden, "red", "Every Tab stop stays visible")
-    row("W7", "Targets are 24px or have space around them (2.5.8)", probe["small"], "orange",
-        "Small targets have 24px of clear space")
-    row("W8", "Visible text is part of the accessible name (2.5.3)", probe["named"], "orange",
-        "Every aria-label contains the words shown")
+    rows.append(page["W7"])
+    rows.append(page["W8"])
     row("W9", "Sign-in allows paste and password managers (3.3.8)", probe["paste"], "red",
         "Password fields accept paste and autofill", probe["passwordCount"] > 0, "No password field on this page")
     row("W10", "Text spacing does not break the page (1.4.12)", broken, "orange", "Nothing is cut off with looser spacing")
-    row("W11", "Moving and autoplay media can be stopped (2.2.2)", probe["autoplay"], "orange",
-        "Media has controls and nothing scrolls on its own", probe["mediaCount"] > 0, "No video, audio or marquee")
-    row("W12", "Video has captions (1.2.2)", probe["uncaptioned"], "orange", "Every video has a captions track",
-        probe["videoCount"] > 0, "No video on this page")
-    row("W13", "ARIA references point at something real (4.1.2)", probe["bad"], "red",
-        "Every aria reference resolves and nothing focusable is hidden")
+    for key in ("W11", "W12", "W13"):
+        rows.append(page[key])
     for key, name, passes in HUMAN_2_2:
         rows.append((key, name, "human", "Needs a person: " + passes))
     return rows
@@ -2438,23 +2426,9 @@ def lang_rows(browser, address, langs):
     base = browser.call(LANG_BASICS)
     own = _primary(base["lang"])
 
-    found = []
-    if not base["lang"]:
-        found.append("no lang on <html>")
-    elif not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", base["lang"]):
-        found.append("lang=%s is not a valid language code" % base["lang"])
-    else:
-        found += [p for p in [_script_problem(base, base["lang"])] if p]
-    rows.append(("L1", "Page language is declared and matches its text", "red" if found else "green",
-                 _few(found) if found else "lang=%s fits the text" % base["lang"]))
-
-    found = []
-    if base["charset"].upper() != "UTF-8":
-        found.append("the page is %s, not UTF-8" % base["charset"])
-    if base["mojibake"]:
-        found.append("garbled characters in the text, a sign of the wrong encoding")
-    rows.append(("L2", "Text is UTF-8 and nothing is garbled", "red" if found else "green",
-                 _few(found) if found else "UTF-8 and no garbled characters"))
+    page = {row[0]: row for row in lang_page_rows(base)}
+    rows.append(page["L1"])
+    rows.append(page["L2"])
 
     alternates = {}
     for a in base["alternates"]:
@@ -2833,7 +2807,7 @@ def mobile_source_rows(project):
     return rows
 
 
-MOBILE_PROBE = r"""async () => {
+MOBILE_PROBE = r"""async (patient = true) => {
   const sh = __shiplist;
   const abs = (u, base) => new URL(u, base).href;
   const link = document.querySelector("link[rel~=manifest]");
@@ -2851,9 +2825,9 @@ MOBILE_PROBE = r"""async () => {
   let worker = false;
   try {  // a file:// page has no service workers and throws here
     if ("serviceWorker" in navigator) {
-      for (let i = 0; i < 10 && !worker; i++) {
+      for (let i = 0; i < (patient ? 10 : 1) && !worker; i++) {  // a page that has just loaded may not have registered yet
         worker = !!(await navigator.serviceWorker.getRegistration());
-        if (!worker) await new Promise((r) => setTimeout(r, 200));
+        if (!worker && patient) await new Promise((r) => setTimeout(r, 200));
       }
       if (worker) await Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(r, 4000))]);
     }
@@ -2886,25 +2860,8 @@ def mobile_web_rows(browser, address):
     browser.call(UI_HELPERS)
     probe = browser.call(MOBILE_PROBE)
 
-    if not probe["link"]:
-        rows.append(("M10", "Web app manifest makes it installable", "orange",
-                     "No web app manifest, so the site cannot be installed"))
-    elif not probe["manifest"]:
-        rows.append(("M10", "Web app manifest makes it installable", "red", "The manifest could not be read: " + probe["error"]))
-    else:
-        m, gaps = probe["manifest"], []
-        if not (m.get("name") or m.get("short_name")):
-            gaps.append("no name")
-        if not m.get("start_url"):
-            gaps.append("no start_url")
-        if m.get("display") not in ("standalone", "fullscreen", "minimal-ui"):
-            gaps.append("display is not standalone")
-        sizes = " ".join(i["sizes"] for i in probe["icons"] if i["ok"])
-        for want in ("192x192", "512x512"):
-            if want not in sizes:
-                gaps.append("no working %spx icon" % want.split("x")[0])
-        rows.append(("M10", "Web app manifest makes it installable", "red" if gaps else "green",
-                     "The manifest " + _few(gaps) if gaps else "Name, start_url, display and 192 and 512 icons are in place"))
+    page = {row[0]: row for row in mobile_page_rows(probe)}
+    rows.append(page["M10"])
 
     if not probe["worker"]:
         rows.append(("M11", "Service worker keeps it working offline", "orange",
@@ -2929,20 +2886,8 @@ def mobile_web_rows(browser, address):
         rows.append(("M11", "Service worker keeps it working offline", "green" if works else "red",
                      "The page loads with the network off" if works else "A service worker exists but " + why))
 
-    gaps = []
-    if not re.search(r"width\s*=\s*device-width", probe["viewport"]):
-        gaps.append("viewport is not width=device-width")
-    if not probe["theme"]:
-        gaps.append("no theme-color")
-    if not probe["apple"]:
-        gaps.append("no apple-touch-icon")
-    rows.append(("M12", "Phone meta tags are set", "orange" if gaps else "green",
-                 _few(gaps) if gaps else "Viewport, theme-color and apple-touch-icon are set"))
-
-    problems = probe["small"] + probe["zoom"]
-    rows.append(("M13", "Phone controls follow Material and Human Interface sizes", "orange" if problems else "green",
-                 _few(problems) + ": 44px on iOS, 48px on Android" if problems
-                 else "Targets are 44px or more and inputs are 16px or more"))
+    rows.append(page["M12"])
+    rows.append(page["M13"])
     return rows
 
 
@@ -3216,6 +3161,251 @@ def cmd_schedule(args):
     return 0
 
 
+# ---------------------------------------------------------------- 20. Browser extension
+
+# Row decisions as functions of probe output alone. Chrome runs the probes; these turn what they found into rows.
+# extension/page.js decides the same rows the same way in JavaScript, and a test feeds both the same data.
+
+def ui_page_rows(basics):
+    def verdict(key, name, found, bad, good):
+        return (key, name, bad if found else "green", _few(found) if found else good)
+    return [verdict("U5", "Images have alt text", basics["images"], "red", "Every visible image has alt text"),
+            verdict("U7", "Page basics", basics["missing"], "red", "Language, title and heading are set"),
+            verdict("U8", "Zoom is allowed", basics["zoom"], "red", "Nothing stops people zooming"),
+            verdict("U13", "In-page links work", basics["broken"], "red", "Every #link has somewhere to go")]
+
+
+def design_page_rows(found):
+    clipped, tiny, overlaps = found["clipped"], found["tiny"], found["overlaps"]
+    return [("R2", "Text is not cut off", "orange" if clipped else "green",
+             _few(clipped) if clipped else "No text is clipped by its box"),
+            ("R3", "Text is a readable size", "orange" if tiny else "green",
+             _few(tiny) if tiny else "Nothing is smaller than 12px"),
+            ("R4", "Controls do not overlap", "orange" if overlaps else "green",
+             _few(overlaps) if overlaps else "No button or link sits on top of another")]
+
+
+def wcag_page_rows(probe):
+    rows = []
+
+    def row(key, name, found, bad, good, applies=True, nothing=""):
+        if not applies:
+            rows.append((key, name, "na", nothing))
+        else:
+            rows.append((key, name, bad if found else "green", _few(found) if found else good))
+
+    row("W1", "Form fields have labels (1.3.1)", probe["unlabelled"], "red", "Every field has a label",
+        probe["fieldCount"] > 0, "No form fields on this page")
+    rows.append(("W2", "Identity fields say what they are for (1.3.5)", "orange" if probe["noAutocomplete"] else "green",
+                 _few(probe["noAutocomplete"]) if probe["noAutocomplete"] else "Email, phone and password fields carry autocomplete"))
+    rows.append(("W3", "There is a way to skip repeated blocks (2.4.1)", "green" if probe["skip"] else "orange",
+                 "A main landmark or a skip link is present" if probe["skip"] else "No <main> and no skip link"))
+    row("W4", "Link text says where it goes (2.4.4)", probe["links"], "orange", "No link says only 'click here' or 'more'")
+    row("W5", "Headings do not skip levels (1.3.1)", probe["skipped"], "orange", "Heading levels go down one at a time")
+    row("W7", "Targets are 24px or have space around them (2.5.8)", probe["small"], "orange",
+        "Small targets have 24px of clear space")
+    row("W8", "Visible text is part of the accessible name (2.5.3)", probe["named"], "orange",
+        "Every aria-label contains the words shown")
+    row("W11", "Moving and autoplay media can be stopped (2.2.2)", probe["autoplay"], "orange",
+        "Media has controls and nothing scrolls on its own", probe["mediaCount"] > 0, "No video, audio or marquee")
+    row("W12", "Video has captions (1.2.2)", probe["uncaptioned"], "orange", "Every video has a captions track",
+        probe["videoCount"] > 0, "No video on this page")
+    row("W13", "ARIA references point at something real (4.1.2)", probe["bad"], "red",
+        "Every aria reference resolves and nothing focusable is hidden")
+    return rows
+
+
+def lang_page_rows(base):
+    found = []
+    if not base["lang"]:
+        found.append("no lang on <html>")
+    elif not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", base["lang"]):
+        found.append("lang=%s is not a valid language code" % base["lang"])
+    else:
+        found += [p for p in [_script_problem(base, base["lang"])] if p]
+    rows = [("L1", "Page language is declared and matches its text", "red" if found else "green",
+             _few(found) if found else "lang=%s fits the text" % base["lang"])]
+    found = []
+    if base["charset"].upper() != "UTF-8":
+        found.append("the page is %s, not UTF-8" % base["charset"])
+    if base["mojibake"]:
+        found.append("garbled characters in the text, a sign of the wrong encoding")
+    rows.append(("L2", "Text is UTF-8 and nothing is garbled", "red" if found else "green",
+                 _few(found) if found else "UTF-8 and no garbled characters"))
+    return rows
+
+
+def mobile_page_rows(probe):
+    rows = []
+    if not probe["link"]:
+        rows.append(("M10", "Web app manifest makes it installable", "orange",
+                     "No web app manifest, so the site cannot be installed"))
+    elif not probe["manifest"]:
+        rows.append(("M10", "Web app manifest makes it installable", "red", "The manifest could not be read: " + probe["error"]))
+    else:
+        m, gaps = probe["manifest"], []
+        if not isinstance(m, dict):  # JSON that is not an object has none of the fields
+            m = {}
+        if not (m.get("name") or m.get("short_name")):
+            gaps.append("no name")
+        if not m.get("start_url"):
+            gaps.append("no start_url")
+        if m.get("display") not in ("standalone", "fullscreen", "minimal-ui"):
+            gaps.append("display is not standalone")
+        sizes = " ".join(i["sizes"] for i in probe["icons"] if i["ok"])
+        for want in ("192x192", "512x512"):
+            if want not in sizes:
+                gaps.append("no working %spx icon" % want.split("x")[0])
+        rows.append(("M10", "Web app manifest makes it installable", "red" if gaps else "green",
+                     "The manifest " + _few(gaps) if gaps else "Name, start_url, display and 192 and 512 icons are in place"))
+    gaps = []
+    if not re.search(r"width\s*=\s*device-width", probe["viewport"]):
+        gaps.append("viewport is not width=device-width")
+    if not probe["theme"]:
+        gaps.append("no theme-color")
+    if not probe["apple"]:
+        gaps.append("no apple-touch-icon")
+    rows.append(("M12", "Phone meta tags are set", "orange" if gaps else "green",
+                 _few(gaps) if gaps else "Viewport, theme-color and apple-touch-icon are set"))
+    problems = probe["small"] + probe["zoom"]
+    rows.append(("M13", "Phone controls follow Material and Human Interface sizes", "orange" if problems else "green",
+                 _few(problems) + ": 44px on iOS, 48px on Android" if problems
+                 else "Targets are 44px or more and inputs are 16px or more"))
+    return rows
+
+
+PAGE_ROW_FUNCS = {"ui": ui_page_rows, "design": design_page_rows, "wcag": wcag_page_rows,
+                  "lang": lang_page_rows, "mobile": mobile_page_rows}
+
+# Probe output with nothing found, one per function. The test uses it to see which rows each function decides.
+PAGE_ROW_INPUTS = (
+    ("ui", {"images": [], "missing": [], "zoom": [], "broken": []}),
+    ("design", {"clipped": [], "tiny": [], "overlaps": []}),
+    ("wcag", {"unlabelled": [], "fieldCount": 0, "noAutocomplete": [], "skip": True, "links": [], "skipped": [],
+              "small": [], "named": [], "passwordCount": 0, "paste": [], "mediaCount": 0, "autoplay": [],
+              "videoCount": 0, "uncaptioned": [], "bad": []}),
+    ("lang", {"lang": "en", "script": "Latin", "share": 1, "letters": 100, "charset": "UTF-8", "mojibake": False}),
+    ("mobile", {"link": False, "manifest": None, "error": "", "icons": [], "worker": False,
+                "viewport": "width=device-width", "theme": True, "apple": True, "small": [], "zoom": []}),
+)
+
+# Every row the tool can emit, and where it can be judged. "page" rows the extension judges itself. "desktop" rows
+# need something a browser extension may not do, so the extension says so and never calls them a pass. "human" rows
+# need a person. "folder" rows read source code.
+_PAGE = set("U5 U7 U8 U13 R2 R3 R4 W1 W2 W3 W4 W5 W7 W8 W11 W12 W13 L1 L2 M10 M12 M13".split())
+EXTENSION_WHY = {
+    "U1": "clicks things and presses Escape",
+    "U2": "presses Tab through the page",
+    "U3": "presses Tab through the page",
+    "U4": "reads the browser's accessibility tree through the debugger",
+    "U6": "checks contrast on every view in light and dark",
+    "U9": "resizes the window to a phone",
+    "U10": "resizes the window to a phone",
+    "U11": "asks the browser for reduced motion",
+    "U12": "listens to the page while it loads",
+    "R1": "resizes the window to five widths",
+    "R5": "zooms to 200% and 400%",
+    "P1": "switches the page between light and dark",
+    "P2": "switches the page between light and dark",
+    "P3": "switches the page between light and dark",
+    "P4": "switches the page between light and dark",
+    "W6": "presses Tab through the page",
+    "W9": "sends the page a paste event",
+    "W10": "changes the page's text spacing",
+    "L3": "compares against the languages you ask for",
+    "L4": "opens the other language pages",
+    "L5": "mirrors the page right to left",
+    "L6": "mirrors the page right to left",
+    "L7": "mirrors the page right to left",
+    "L8": "makes the text longer",
+    "M11": "turns the network off and reloads",
+}
+EXTENSION_ROWS = {}
+for _n in range(1, 14):
+    EXTENSION_ROWS["U%d" % _n] = "page" if "U%d" % _n in _PAGE else "desktop"
+for _n in range(1, 6):
+    EXTENSION_ROWS["R%d" % _n] = "page" if "R%d" % _n in _PAGE else "desktop"
+for _n in range(1, 5):
+    EXTENSION_ROWS["P%d" % _n] = "desktop"
+for _n in range(1, 17):
+    EXTENSION_ROWS["W%d" % _n] = "human" if _n >= 14 else ("page" if "W%d" % _n in _PAGE else "desktop")
+for _n in range(1, 12):
+    EXTENSION_ROWS["L%d" % _n] = "human" if _n >= 9 else ("page" if "L%d" % _n in _PAGE else "desktop")
+for _n in range(1, 17):
+    EXTENSION_ROWS["M%d" % _n] = ("folder" if _n <= 9 else "human" if _n >= 14 else
+                                  "page" if "M%d" % _n in _PAGE else "desktop")
+
+EXTENSION_NAMES = {
+    "U1": "No outline left behind", "U2": "Keyboard focus is visible", "U3": "Keyboard reaches everything",
+    "U4": "Controls have names", "U5": "Images have alt text", "U6": "Text is readable", "U7": "Page basics",
+    "U8": "Zoom is allowed", "U9": "Fits a phone", "U10": "Tap targets are big enough",
+    "U11": "Reduced motion is respected", "U12": "Loads without errors", "U13": "In-page links work",
+    "R1": "Fits every width", "R2": "Text is not cut off", "R3": "Text is a readable size",
+    "R4": "Controls do not overlap", "R5": "Reflows at 200% and 400% zoom",
+    "P1": "Dark mode follows the system", "P2": "Text reads in light and dark", "P3": "Icons survive dark mode",
+    "P4": "Native controls follow the scheme",
+    "W1": "Form fields have labels (1.3.1)", "W2": "Identity fields say what they are for (1.3.5)",
+    "W3": "There is a way to skip repeated blocks (2.4.1)", "W4": "Link text says where it goes (2.4.4)",
+    "W5": "Headings do not skip levels (1.3.1)", "W6": "Focus is not hidden behind other content (2.4.11)",
+    "W7": "Targets are 24px or have space around them (2.5.8)",
+    "W8": "Visible text is part of the accessible name (2.5.3)",
+    "W9": "Sign-in allows paste and password managers (3.3.8)", "W10": "Text spacing does not break the page (1.4.12)",
+    "W11": "Moving and autoplay media can be stopped (2.2.2)", "W12": "Video has captions (1.2.2)",
+    "W13": "ARIA references point at something real (4.1.2)",
+    "L1": "Page language is declared and matches its text", "L2": "Text is UTF-8 and nothing is garbled",
+    "L3": "Other languages are offered and linked", "L4": "Each language page declares its language and direction",
+    "L5": "Layout survives right-to-left", "L6": "Layout mirrors in right-to-left",
+    "L7": "Free-text fields accept either direction", "L8": "Longer translations fit",
+    "M10": "Web app manifest makes it installable", "M11": "Service worker keeps it working offline",
+    "M12": "Phone meta tags are set", "M13": "Phone controls follow Material and Human Interface sizes",
+}
+EXTENSION_PROBES = ("UI_HELPERS", "UI_BASICS", "DESIGN_PROBE", "WCAG_PROBE", "LANG_BASICS", "MOBILE_PROBE")
+
+
+def _row_order(key):
+    return ("URPWLM".index(key[0]), int(key[1:]))
+
+
+def extension_rows():
+    """Every row with where it is judged, in the order the tool prints them: the extension reads this, not a copy."""
+    human = {k: (n, "Needs a person: " + p) for k, n, p in HUMAN_2_2 + LANG_HUMAN + MOBILE_HUMAN}
+    out = []
+    for key in sorted(EXTENSION_ROWS, key=_row_order):
+        kind = EXTENSION_ROWS[key]
+        if kind == "folder":
+            out.append({"key": key, "kind": kind})
+        elif kind == "human":
+            out.append({"key": key, "kind": kind, "name": human[key][0], "note": human[key][1]})
+        else:
+            row = {"key": key, "kind": kind, "name": EXTENSION_NAMES[key]}
+            if kind == "desktop":
+                row["why"] = EXTENSION_WHY[key]
+            out.append(row)
+    return out
+
+
+def extension_probes():
+    """The JavaScript the extension injects first: the probes above exactly as the Chrome tests run them, and the
+    row table and script table that the row decisions need."""
+    here = sys.modules[__name__]
+    parts = ["  %s: %s" % (name, getattr(here, name).strip()) for name in EXTENSION_PROBES]
+    parts.append("  ROWS: [\n%s\n  ]" % ",\n".join("    " + json.dumps(r, sort_keys=True) for r in extension_rows()))
+    parts.append("  SCRIPTS_OF: %s" % json.dumps({k: sorted(v) for k, v in sorted(SCRIPTS_OF.items())}))
+    return ("// Generated by: python3 shiplist.py extension --out extension\n"
+            "// Do not edit this file. Change the probe in shiplist.py and generate it again.\n"
+            "globalThis.__shiplistProbes = {\n%s\n};  // assigned, not declared with var: a var cannot be deleted again\n" % ",\n".join(parts))
+
+
+def cmd_extension(args):
+    out = os.path.abspath(args.out)
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "probes.js")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(extension_probes())
+    print("wrote %s" % path)
+    return 0
+
+
 # ---------------------------------------------------------------- 11. Compare two scorecards
 
 # | number | touch-point | status | ...
@@ -3410,6 +3600,9 @@ def build_parser():
     sched.add_argument("--out", help="github only: write the workflow here instead of %s" % WATCH_WORKFLOW)
     sched.add_argument("--force", action="store_true", help="github only: replace a workflow that already exists")
     sched.set_defaults(func=cmd_schedule)
+    ext = sub.add_parser("extension", help="write the page probes the browser extension injects")
+    ext.add_argument("--out", required=True, help="folder to write probes.js into (the repository uses extension)")
+    ext.set_defaults(func=cmd_extension)
     return parser
 
 

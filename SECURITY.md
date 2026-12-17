@@ -12,6 +12,7 @@ Please include what you found, the steps to see it, and the version or commit. D
 
 - `shiplist.py` doing something it says it will not do: sending a request other than GET, HEAD or OPTIONS to the site it tests, sending data anywhere not listed in [SCAN.md](SCAN.md), printing a secret value, or changing a project.
 - A generated workflow or crontab line that could run a command the person did not intend.
+- The browser extension in `extension/` doing something its [guide](EXTENSION.md) says it will not: reading a tab you did not open it on, changing the page, sending or storing anything, or drawing what a page says as markup.
 - The site at [shiplist.si](https://shiplist.si) serving something unsafe.
 
 A wrong or missing result in a scorecard is a normal bug, so open a regular issue for it.

@@ -140,7 +140,7 @@ class Written(unittest.TestCase):
     def test_the_ui_page_describes_every_new_row_by_the_name_the_tool_uses(self):
         tool = (ROOT / "shiplist.py").read_text(encoding="utf-8")
         listed = (ROOT / "UI.md").read_text(encoding="utf-8")
-        names = dict(re.findall(r'rows\.append\(\("([RP]\d)", "([^"]+)"', tool))
+        names = dict(re.findall(r'\("([RP]\d)", "([^"]+)"', tool))
         self.assertEqual(set(names), {"R1", "R2", "R3", "R4", "R5", "P1", "P2", "P3", "P4"})
         for key, name in names.items():
             self.assertRegex(listed, r"(?m)^\| %s \| %s \|" % (key, re.escape(name)))

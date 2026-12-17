@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiplist</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="icons/mark-dark.png"><img class="mark" src="icons/mark-light.png" width="24" height="24" alt=""></picture>
+  <div class="where"><strong>shiplist</strong><span id="host"></span></div>
+</header>
+<p id="note" role="status" hidden></p>
+<div class="tabs" role="tablist" aria-label="Results">
+  <button role="tab" id="tab-problems" aria-controls="problems" aria-selected="true">Problems</button>
+  <button role="tab" id="tab-scorecard" aria-controls="scorecard" aria-selected="false" tabindex="-1">Scorecard</button>
+</div>
+<main>
+  <section id="problems" role="tabpanel" aria-labelledby="tab-problems"><p class="quiet">Looking at this page…</p></section>
+  <section id="scorecard" role="tabpanel" aria-labelledby="tab-scorecard" hidden></section>
+</main>
+<footer>It reads this page only when you open it. Nothing leaves your computer.</footer>
+<script src="popup.js"></script>
+</body>
+</html>
