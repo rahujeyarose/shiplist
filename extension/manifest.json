@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Shiplist",
   "version": "0.1.0",
-  "description": "Run shiplist's page checks on the tab you are looking at. It reads the page when you click and sends nothing anywhere.",
+  "description": "Test the page you have open for launch readiness. It reads the page when you click and sends nothing anywhere.",
   "permissions": ["activeTab", "scripting"],
   "action": {
     "default_title": "Run shiplist on this page",
