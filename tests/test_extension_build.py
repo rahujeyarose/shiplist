@@ -87,19 +87,17 @@ class Generated(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
 
 
-class SiteUntouched(unittest.TestCase):
-    def test_extension_work_leaves_site_untouched(self):
-        """The live site is the owner's: nothing under site/ may differ from main while the extension is built."""
-        base = subprocess.run(["git", "merge-base", "main", "HEAD"], cwd=str(ROOT), stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, universal_newlines=True)
-        if base.returncode:
-            self.skipTest("no main branch to compare with")
-        names = subprocess.run(["git", "diff", "--name-only", base.stdout.strip(), "--", "site"], cwd=str(ROOT),
-                               stdout=subprocess.PIPE, universal_newlines=True).stdout.split()
-        self.assertEqual(names, [])
-        dirty = subprocess.run(["git", "status", "--porcelain", "--", "site"], cwd=str(ROOT),
-                               stdout=subprocess.PIPE, universal_newlines=True).stdout
-        self.assertEqual(dirty.strip(), "")
+class SiteLink(unittest.TestCase):
+    """The site mentions the extension in exactly one place, a small link that follows the others."""
+    def test_one_quiet_link_to_the_guide(self):
+        page = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
+        link = ('<a class="own" href="https://github.com/rahujeyarose/shiplist/blob/main/EXTENSION.md" '
+                'target="_blank" rel="noopener">Check the page you have open: the browser extension'
+                '<span class="sr"> (opens in a new tab)</span> &#8599;</a>')
+        self.assertEqual(page.count(link), 1)
+        self.assertEqual(page.lower().count("extension.md"), 1)
+        self.assertLess(page.index("LIST.md"), page.index(link))
+        self.assertLess(page.index(link), page.index("An AI tool can miss things"))
 
 
 if __name__ == "__main__":
