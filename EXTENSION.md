@@ -13,6 +13,8 @@ The extension is not in a store yet. Load it from a copy of the repository:
 3. Choose **Load unpacked** and pick the `extension` folder.
 4. Open your own site, click the shiplist button, and read the answer.
 
+To open it without the mouse, press Alt+Shift+S. You can change the keys at `chrome://extensions/shortcuts`. The round arrow at the top right is **Run again**: fix something, reload your page, and press it to read the page afresh without closing the popup. On the Problems tab, **Copy all fix prompts** puts every problem in one prompt, worst first. The top of the Scorecard shows a bar of green, orange and red rows, which is a count and never a launch score.
+
 A page opened from your disk (`file://`) is only readable if you also switch on **Allow access to file URLs** for the extension.
 
 ## What it judges
@@ -90,7 +92,7 @@ Permissions: activeTab and scripting.
 - It never changes the page. The probes only read, and anything they add is removed before they finish. Rows that would need to send the page an event or change its styles are left to the desktop tool for that reason.
 - What the page says (an image name, a link label) is shown as plain text. It is never run or drawn as markup.
 
-The same promises are written out in [PRIVACY.md](PRIVACY.md).
+The same promises are written out in [PRIVACY.md](PRIVACY.md), and the terms of use are in [TERMS.md](TERMS.md). The popup links to both, and to the repository, on GitHub.
 
 ## If you work on it
 

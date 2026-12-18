@@ -36,12 +36,32 @@
     ].join("\n");
   }
 
+  function fixAllPrompt(rows, url) {
+    return ["Fix these " + rows.length + " things on " + url + ", worst first.", ""]
+      .concat(rows.map((row) => "Shiplist row " + row.key + ": " + row.name + ". What it found: " + row.evidence + "."))
+      .concat(["", "Change only what is needed, then tell me how to check each one again."]).join("\n");
+  }
+
   // ---- drawing
   function el(doc, tag, className, text) {
     const node = doc.createElement(tag);
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+
+  function copyButton(doc, className, label, text) {
+    const button = el(doc, "button", className, label);
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      try {
+        await doc.defaultView.navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+      } catch (e) {
+        button.textContent = "Could not copy";
+      }
+    });
+    return button;
   }
 
   function item(doc, row, url, withCopy) {
@@ -54,19 +74,7 @@
     body.appendChild(name);
     body.appendChild(el(doc, "div", "evidence", row.evidence));
     li.appendChild(body);
-    if (withCopy) {
-      const button = el(doc, "button", "copy", "Copy fix prompt");
-      button.type = "button";
-      button.addEventListener("click", async () => {
-        try {
-          await doc.defaultView.navigator.clipboard.writeText(fixPrompt(row, url));
-          button.textContent = "Copied";
-        } catch (e) {
-          button.textContent = "Could not copy";
-        }
-      });
-      li.appendChild(button);
-    }
+    if (withCopy) li.appendChild(copyButton(doc, "copy", "Copy fix prompt", fixPrompt(row, url)));
     return li;
   }
 
@@ -91,6 +99,9 @@
     problems.replaceChildren();
     if (sum.problems.length) {
       problems.appendChild(el(doc, "p", "lead", sum.problems.length === 1 ? "1 problem found" : sum.problems.length + " problems found"));
+      if (sum.problems.length > 1) {
+        problems.appendChild(copyButton(doc, "copy-all", "Copy all fix prompts", fixAllPrompt(sum.problems, result.url)));
+      }
       const list = el(doc, "ul");
       for (const row of sum.problems) list.appendChild(item(doc, row, result.url, true));
       problems.appendChild(list);
@@ -107,6 +118,20 @@
     const card = doc.getElementById("scorecard");
     card.replaceChildren();
     card.appendChild(el(doc, "p", "lead", sum.line));
+    if (sum.judged) {
+      const parts = JUDGED.filter((s) => sum.count[s]).map((s) => [s, sum.count[s]]);
+      const text = parts.map(([s, n]) => n + " " + s).join(", ");
+      const bar = el(doc, "div", "bar");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", text);
+      for (const [s, n] of parts) {
+        const seg = el(doc, "span", s);
+        seg.style.flexGrow = String(n);
+        bar.appendChild(seg);
+      }
+      card.appendChild(bar);
+      card.appendChild(el(doc, "p", "legend", text));
+    }
     card.appendChild(el(doc, "p", "quiet", "Checked at " + result.width + "px wide, in " + result.scheme + " mode."));
     for (const [status, label] of GROUPS) {
       const rows = (result.rows || []).filter((r) => r.status === status);
@@ -159,11 +184,11 @@
   }
 
   // ---- running it
-  async function start(api, doc) {
-    tabs(doc);
-    let tab;
+  async function run(api, doc) {
+    const again = doc.getElementById("again");
+    again.disabled = true;
     try {
-      [tab] = await api.tabs.query({ active: true, currentWindow: true });
+      const [tab] = await api.tabs.query({ active: true, currentWindow: true });
       if (!tab || !/^https?:|^file:/.test(tab.url || "")) throw new Error("unreadable");
       await api.scripting.executeScript({ target: { tabId: tab.id }, files: ["probes.js"] });
       const [out] = await api.scripting.executeScript({ target: { tabId: tab.id }, files: ["page.js"] });
@@ -174,9 +199,21 @@
       doc.getElementById("host").textContent = "";
       doc.getElementById("problems").appendChild(el(doc, "p", "quiet",
         "Browser pages, the extension store, PDFs and some protected pages cannot be read by any extension. Open your own site and try again."));
+    } finally {
+      again.disabled = false;
     }
   }
 
-  window.ShiplistPopup = { summarise, fixPrompt, render, start };
+  async function start(api, doc) {
+    tabs(doc);
+    // Assigned, not added, so starting twice still leaves one handler.
+    doc.getElementById("again").onclick = () => {
+      message(doc, "Looking at this page…");
+      return run(api, doc);
+    };
+    await run(api, doc);
+  }
+
+  window.ShiplistPopup = { summarise, fixPrompt, fixAllPrompt, render, start };
   if (typeof chrome !== "undefined" && chrome.scripting && chrome.tabs) start(chrome, document);
 })();

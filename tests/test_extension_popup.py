@@ -41,9 +41,13 @@ class Manifest(unittest.TestCase):
 
     def test_nothing_else_that_widens_access(self):
         for key in ("host_permissions", "optional_permissions", "optional_host_permissions", "background",
-                    "content_scripts", "web_accessible_resources", "externally_connectable", "commands",
+                    "content_scripts", "web_accessible_resources", "externally_connectable",
                     "devtools_page", "declarative_net_request", "update_url"):
             self.assertNotIn(key, MANIFEST, key)
+
+    def test_the_only_shortcut_opens_the_popup_and_nothing_else(self):
+        self.assertEqual(MANIFEST["commands"], {"_execute_action": {
+            "suggested_key": {"default": "Alt+Shift+S"}, "description": "Run shiplist on this page"}})
 
     def test_it_is_manifest_v3_and_opens_a_popup(self):
         self.assertEqual(MANIFEST["manifest_version"], 3)
@@ -66,7 +70,7 @@ class Manifest(unittest.TestCase):
             self.assertEqual(MANIFEST["action"]["default_icon"][str(size)], MANIFEST["icons"][str(size)])
 
     def test_every_file_the_manifest_and_popup_name_exists(self):
-        for name in re.findall(r'(?:src|href)="([^"]+)"', HTML):
+        for name in re.findall(r'(?:src|href)="((?!https://)[^"]+)"', HTML):
             self.assertTrue((EXT / name).exists(), name)
         for name in ("probes.js", "page.js"):
             self.assertIn('"%s"' % name, JS)
@@ -94,6 +98,20 @@ class Popup(unittest.TestCase):
         for word in ("/users/", "@gmail", "localhost"):  # no personal path, address or local setup leaks into what ships
             self.assertNotIn(word, words)
         self.assertIn("scorecard", words)
+
+    def test_the_footer_links_to_github_only_and_opens_a_new_tab(self):
+        base = "https://github.com/rahujeyarose/shiplist"
+        links = re.findall(r'<a [^>]*>', HTML)
+        hrefs = [re.search(r'href="([^"]+)"', a).group(1) for a in links]
+        self.assertEqual(hrefs, [base, base + "/blob/main/PRIVACY.md", base + "/blob/main/TERMS.md"])
+        for a in links:
+            self.assertIn('target="_blank"', a)
+            self.assertIn('rel="noopener"', a)
+        self.assertEqual(re.findall(r'https?://[^"\s<]+', HTML), hrefs)  # nothing else in the page names an address
+        self.assertTrue((ROOT / "PRIVACY.md").exists() and (ROOT / "TERMS.md").exists())
+
+    def test_there_is_a_run_again_button_with_a_name(self):
+        self.assertRegex(HTML, r'<button[^>]*id="again"[^>]*aria-label="Run again"')
 
     def test_it_follows_the_system_light_and_dark(self):
         self.assertIn("prefers-color-scheme: dark", CSS)
@@ -203,6 +221,74 @@ class Behaviour(unittest.TestCase):
                                         {"target": {"tabId": 7}, "files": ["page.js"]}])
         self.assertEqual(got["host"], "example.com")
 
+    def test_run_again_reads_the_page_afresh(self):
+        got = self.js("""(async () => {
+          const calls = [];
+          let n = 0;
+          const api = { tabs: { query: async () => [{ id: 7, url: 'https://example.com/' }] },
+                        scripting: { executeScript: async (o) => { calls.push(o.files[0]); n += 1;
+                          return [{ result: n > 2 ? %s : %s }]; } } };
+          await ShiplistPopup.start(api, document);
+          const first = document.getElementById('problems').innerText;
+          document.getElementById('again').click();
+          await new Promise((r) => setTimeout(r, 200));
+          return { calls, first, second: document.getElementById('problems').innerText,
+                   busy: document.getElementById('again').disabled };
+        })()""" % (json.dumps(RESULT), json.dumps(dict(RESULT, rows=[row("U8", "Zoom is allowed", "green")]))))
+        self.assertEqual(got["calls"], ["probes.js", "page.js", "probes.js", "page.js"])
+        self.assertIn("Nothing wrong", got["first"])
+        self.assertIn("3 problems found", got["second"])
+        self.assertFalse(got["busy"])
+
+    def test_run_again_is_wired_once_however_often_it_starts(self):
+        got = self.js("""(async () => {
+          let runs = 0;
+          const api = { tabs: { query: async () => [{ id: 7, url: 'https://example.com/' }] },
+                        scripting: { executeScript: async (o) => { if (o.files[0] === 'page.js') runs += 1; return [{ result: %s }]; } } };
+          await ShiplistPopup.start(api, document);
+          await ShiplistPopup.start(api, document);
+          runs = 0;
+          document.getElementById('again').click();
+          await new Promise((r) => setTimeout(r, 200));
+          return runs;
+        })()""" % json.dumps(RESULT))
+        self.assertEqual(got, 1)
+
+    def test_the_scorecard_opens_with_a_bar_of_green_orange_and_red(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        got = self.js("""(() => { const bar = document.querySelector('#scorecard .bar');
+          return { label: bar.getAttribute('aria-label'), role: bar.getAttribute('role'),
+                   parts: [...bar.children].map((c) => [c.className, c.style.flexGrow]),
+                   legend: document.querySelector('#scorecard .legend').innerText }; })()""")
+        self.assertEqual(got["role"], "img")
+        self.assertEqual(got["label"], "2 green, 1 orange, 2 red")
+        self.assertEqual(got["parts"], [["green", "2"], ["orange", "1"], ["red", "2"]])
+        self.assertIn("2 green", got["legend"])
+        self.assertNotIn("/100", got["legend"])
+
+    def test_no_bar_when_nothing_was_judged(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(dict(RESULT, rows=[row("W14", "n", "human")])))
+        self.assertEqual(self.js("document.querySelectorAll('#scorecard .bar').length"), 0)
+
+    def test_a_segment_with_nothing_in_it_is_left_out(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(dict(RESULT, rows=[row("U8", "Zoom is allowed", "green")])))
+        self.assertEqual(self.js("[...document.querySelector('#scorecard .bar').children].map((c) => c.className)"), ["green"])
+
+    def test_several_problems_can_be_copied_in_one_go(self):
+        prompt = self.js("ShiplistPopup.fixAllPrompt(ShiplistPopup.summarise(%s).problems, 'https://example.com/pricing')" % json.dumps(RESULT))
+        self.assertIn("https://example.com/pricing", prompt)
+        for key in ("U7", "R2", "U5"):
+            self.assertIn("Shiplist row %s:" % key, prompt)
+        self.assertLess(prompt.index("U7"), prompt.index("U5"))  # worst first, as listed
+
+    def test_copy_all_shows_only_when_there_is_more_than_one_problem(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        self.assertEqual(self.js("document.querySelectorAll('#problems .copy-all').length"), 1)
+        self.assertEqual(self.js("document.querySelector('#problems .copy-all').textContent"), "Copy all fix prompts")
+        one = dict(RESULT, rows=[row("U7", "Page basics", "red", "no page title")])
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(one))
+        self.assertEqual(self.js("document.querySelectorAll('#problems .copy-all').length"), 0)
+
     def test_the_two_tabs_switch_by_click_and_arrow_key(self):
         self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
         self.js("ShiplistPopup.start({ tabs: { query: async () => [] }, scripting: {} }, document)")
@@ -237,6 +323,22 @@ class Docs(unittest.TestCase):
         text = self.guide()
         for promise in ("Nothing is sent anywhere", "Nothing is stored", "never changes the page"):
             self.assertIn(promise, text)
+
+    def test_the_guide_names_the_shortcut_run_again_and_the_terms(self):
+        text = self.guide()
+        for part in ("Alt+Shift+S", "Run again", "TERMS.md"):
+            self.assertIn(part, text)
+
+    def test_the_terms_are_short_plain_and_in_voice(self):
+        text = (ROOT / "TERMS.md").read_text(encoding="utf-8")
+        for part in ("MIT", "as is", "PRIVACY.md"):
+            self.assertIn(part, text)
+        low = text.lower()
+        self.assertNotRegex(low, r"\breport")
+        for word in ("/users/", "@gmail", "localhost", "kural", "vibestore"):
+            self.assertNotIn(word, low)
+        for heading in re.findall(r"(?m)^#+ (.+)$", low):
+            self.assertNotIn("check", heading)
 
     def test_it_says_the_score_is_not_the_desktop_score(self):
         self.assertIn("judged on this page", self.guide())

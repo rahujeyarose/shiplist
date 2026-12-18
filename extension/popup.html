@@ -10,6 +10,7 @@
 <header>
   <picture><source media="(prefers-color-scheme: dark)" srcset="icons/mark-dark.png"><img class="mark" src="icons/mark-light.png" width="24" height="24" alt=""></picture>
   <div class="where"><strong>shiplist</strong><span id="host"></span></div>
+  <button type="button" id="again" class="icon" aria-label="Run again" title="Run again"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
 </header>
 <p id="note" role="status" hidden></p>
 <div class="tabs" role="tablist" aria-label="Results">
@@ -20,7 +21,14 @@
   <section id="problems" role="tabpanel" aria-labelledby="tab-problems"><p class="quiet">Looking at this page…</p></section>
   <section id="scorecard" role="tabpanel" aria-labelledby="tab-scorecard" hidden></section>
 </main>
-<footer>It reads this page only when you open it. Nothing leaves your computer.</footer>
+<footer>
+  <p>It reads this page only when you open it. Nothing leaves your computer.</p>
+  <nav aria-label="More">
+    <a href="https://github.com/rahujeyarose/shiplist" target="_blank" rel="noopener">Shiplist on GitHub</a>
+    <a href="https://github.com/rahujeyarose/shiplist/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a>
+    <a href="https://github.com/rahujeyarose/shiplist/blob/main/TERMS.md" target="_blank" rel="noopener">Terms</a>
+  </nav>
+</footer>
 <script src="popup.js"></script>
 </body>
 </html>
