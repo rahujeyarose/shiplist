@@ -3,6 +3,7 @@ import json
 import pathlib
 import re
 import struct
+import zlib
 import sys
 import unittest
 
@@ -15,6 +16,34 @@ MANIFEST = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
 HTML = (EXT / "popup.html").read_text(encoding="utf-8")
 JS = (EXT / "popup.js").read_text(encoding="utf-8")
 CSS = (EXT / "popup.css").read_text(encoding="utf-8")
+
+
+def pixel(path, fx, fy):
+    """The RGBA of the pixel at fraction (fx, fy) of an 8-bit RGBA PNG."""
+    data = path.read_bytes()
+    width, height = struct.unpack(">II", data[16:24])
+    idat, at = b"", 8
+    while at < len(data):
+        n, kind = struct.unpack(">I4s", data[at:at + 8])
+        if kind == b"IDAT":
+            idat += data[at + 8:at + 8 + n]
+        at += 12 + n
+    raw, stride, rows, prev = zlib.decompress(idat), width * 4 + 1, [], bytearray(width * 4)
+    for r in range(height):
+        mode, line = raw[r * stride], bytearray(raw[r * stride + 1:(r + 1) * stride])
+        for k in range(len(line)):
+            a = line[k - 4] if k >= 4 else 0
+            b, c = prev[k], (prev[k - 4] if k >= 4 else 0)
+            guess = (0, a, b, (a + b) // 2, None)[mode]
+            if mode == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                guess = a if pa <= pb and pa <= pc else b if pb <= pc else c
+            line[k] = (line[k] + guess) & 255
+        rows.append(line)
+        prev = line
+    x, y = int(fx * width), int(fy * height)
+    return tuple(rows[y][x * 4:x * 4 + 4])
 
 
 def row(key, name, status, evidence="x"):
@@ -68,6 +97,16 @@ class Manifest(unittest.TestCase):
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", path)
             self.assertEqual(struct.unpack(">II", data[16:24]), (size, size))
             self.assertEqual(MANIFEST["action"]["default_icon"][str(size)], MANIFEST["icons"][str(size)])
+
+    def test_the_ship_is_black_in_every_icon_and_the_big_ones_keep_the_coloured_dots(self):
+        for size in (16, 32, 48, 128):
+            r, g, b, a = pixel(EXT / MANIFEST["icons"][str(size)], 0.5, 0.84)  # the middle of the hull
+            self.assertEqual(a, 255, size)
+            self.assertLess(max(r, g, b), 50, size)
+        for size in (48, 128):
+            r, g, b, a = pixel(EXT / MANIFEST["icons"][str(size)], 0.193, 0.136)  # the red dot
+            self.assertGreater(r, 200, size)
+            self.assertLess(g, 120, size)
 
     def test_every_file_the_manifest_and_popup_name_exists(self):
         for name in re.findall(r'(?:src|href)="((?!https://)[^"]+)"', HTML):
