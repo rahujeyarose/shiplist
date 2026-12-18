@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import struct
 import pathlib
 import re
 import unittest
@@ -92,6 +93,26 @@ class Page(unittest.TestCase):
         self.assertEqual((site / "favicon.ico").read_bytes()[:4], b"\x00\x00\x01\x00")
         self.assertEqual((site / "apple-touch-icon.png").read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         self.assertTrue((site / "icon.svg").is_file())
+
+    def test_the_site_can_be_installed(self):
+        """A web app manifest with a name, start page, display mode and 192 and 512 icons, that the page links and the
+        security policy lets the browser fetch."""
+        site = ROOT / "site"
+        self.assertIn('<link rel="manifest" href="/manifest.webmanifest">', self.page)
+        manifest = json.loads((site / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["name"], "shiplist")
+        self.assertEqual(manifest["start_url"], "/")
+        self.assertEqual(manifest["display"], "standalone")
+        sizes = {}
+        for icon in manifest["icons"]:
+            data = (site / icon["src"].lstrip("/")).read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual("%dx%d" % struct.unpack(">II", data[16:24]), icon["sizes"])
+            sizes[icon["sizes"]] = icon["type"]
+        self.assertEqual(sizes, {"192x192": "image/png", "512x512": "image/png"})
+        config = json.loads((site / "vercel.json").read_text(encoding="utf-8"))
+        policy = {h["key"]: h["value"] for h in config["headers"][0]["headers"]}["Content-Security-Policy"]
+        self.assertIn("manifest-src 'self'", policy)  # default-src 'none' would otherwise block it
 
     def test_there_is_a_named_moon_switch_and_the_choice_is_remembered(self):
         button = re.search(r"<button [^>]*>.*?</button>", self.page, re.S)
