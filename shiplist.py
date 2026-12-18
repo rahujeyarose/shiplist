@@ -2807,12 +2807,12 @@ def mobile_source_rows(project):
     return rows
 
 
-MOBILE_PROBE = r"""async (patient = true) => {
+MOBILE_PROBE = r"""async (patient = true, read = true) => {
   const sh = __shiplist;
   const abs = (u, base) => new URL(u, base).href;
   const link = document.querySelector("link[rel~=manifest]");
   let manifest = null, error = "", icons = [];
-  if (link) {
+  if (link && read) {  // read = false: the caller fetches it from outside, since a strict page policy blocks fetch() here
     try { manifest = await (await fetch(link.href)).json(); } catch (e) { error = String(e).slice(0, 60); }
     if (manifest && Array.isArray(manifest.icons)) {
       for (const icon of manifest.icons.slice(0, 8)) {
@@ -2839,7 +2839,7 @@ MOBILE_PROBE = r"""async (patient = true) => {
       return sh.seen(el) && !inText;
     });
   return {
-    link: !!link, manifest, error, icons, worker,
+    link: !!link, manifestUrl: link ? link.href : "", manifest, error, icons, worker,
     viewport, theme: !!document.querySelector('meta[name="theme-color"]'),
     apple: !!document.querySelector('link[rel="apple-touch-icon"],link[rel="apple-touch-icon-precomposed"]'),
     small: targets.filter((el) => { const r = el.getBoundingClientRect(); return Math.min(r.width, r.height) < 44; })
@@ -2853,12 +2853,55 @@ OFFLINE_ON = {"offline": True, "latency": 0, "downloadThroughput": -1, "uploadTh
 OFFLINE_OFF = {"offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}
 
 
+def _get(url, limit=200000):
+    """(status, body) of one GET, or (None, reason) when it could not be reached."""
+    request = urllib.request.Request(url, headers={"User-Agent": "shiplist"})
+    try:
+        with urlopen(request, timeout=20) as response:
+            return response.status, response.read(limit)
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
+        return None, str(getattr(e, "reason", None) or type(e).__name__)[:60]
+
+
+def read_manifest_outside(probe):
+    """Fill in the manifest and its icons by fetching them from here rather than from inside the page.
+
+    Chrome loads a manifest for the page whatever the page's own security policy says, but a page that forbids
+    fetch() (default-src 'none') cannot be asked to read it, and would wrongly look as if it had none."""
+    if not probe["link"] or probe["manifest"] or not probe.get("manifestUrl"):
+        return probe
+    url = probe["manifestUrl"]
+    if not is_web(url):
+        probe["error"] = "the link is not a web address"
+        return probe
+    status, body = _get(url)
+    if status != 200:
+        probe["error"] = "answered %s" % status if status else body
+        return probe
+    try:
+        probe["manifest"] = json.loads(body.decode("utf-8-sig"))
+    except ValueError:
+        probe["error"] = "not valid JSON"
+        return probe
+    icons = probe["manifest"].get("icons") if isinstance(probe["manifest"], dict) else None
+    for icon in (icons if isinstance(icons, list) else [])[:8]:
+        icon = icon if isinstance(icon, dict) else {}
+        src = icon.get("src") or ""
+        where = urllib.parse.urljoin(url, src) if src else ""
+        found = bool(where) and is_web(where) and _get(where, 4096)[0] == 200
+        probe["icons"].append({"src": src, "sizes": icon.get("sizes") or "", "purpose": icon.get("purpose") or "any",
+                               "ok": found})
+    return probe
+
+
 def mobile_web_rows(browser, address):
     """M10-M13: the web app side of mobile, tested in Chrome on a phone-sized screen."""
     rows = []
     browser.open(address, screen=PHONE)
     browser.call(UI_HELPERS)
-    probe = browser.call(MOBILE_PROBE)
+    probe = read_manifest_outside(browser.call(MOBILE_PROBE, True, False))
 
     page = {row[0]: row for row in mobile_page_rows(probe)}
     rows.append(page["M10"])

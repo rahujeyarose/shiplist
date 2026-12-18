@@ -184,7 +184,9 @@ class Pwa(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         table = {"/good": (GOOD_PWA, "text/html"), "/": (GOOD_PWA, "text/html"), "/bad": (BAD_PWA, "text/html"),
                  "/manifest.json": (MANIFEST, "application/manifest+json"), "/sw.js": (SW, "text/javascript"),
-                 "/icon-192.png": (PNG, "image/png"), "/icon-512.png": (PNG, "image/png")}
+                 "/icon-192.png": (PNG, "image/png"), "/icon-512.png": (PNG, "image/png"),
+                 "/strict": (GOOD_PWA, "text/html"),
+                 "/strict-gone": (GOOD_PWA.replace("/manifest.json", "/gone.json"), "text/html")}
         if path not in table:
             self.send_response(404)
             self.end_headers()
@@ -193,6 +195,8 @@ class Pwa(http.server.BaseHTTPRequestHandler):
         body = body.encode() if isinstance(body, str) else body
         self.send_response(200)
         self.send_header("Content-Type", kind + ("; charset=utf-8" if kind.startswith("text") else ""))
+        if path.startswith("/strict"):  # a hardened site: the page itself may not fetch anything
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; manifest-src 'self'; img-src 'self'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -215,6 +219,14 @@ class Web(unittest.TestCase):
             browser = shiplist.Browser()
             browser.start()
             cls.bad = {r[0]: r for r in shiplist.mobile_web_rows(browser, cls.base + "/bad")}
+            browser.close()
+            browser = shiplist.Browser()
+            browser.start()
+            cls.strict = {r[0]: r for r in shiplist.mobile_web_rows(browser, cls.base + "/strict")}
+            browser.close()
+            browser = shiplist.Browser()
+            browser.start()
+            cls.gone = {r[0]: r for r in shiplist.mobile_web_rows(browser, cls.base + "/strict-gone")}
         finally:
             browser.close()
 
@@ -225,6 +237,14 @@ class Web(unittest.TestCase):
 
     def test_an_installable_offline_phone_ready_app_passes(self):
         self.assertEqual({k: v[2] for k, v in self.good.items()}, {"M10": "green", "M11": "green", "M12": "green", "M13": "green"}, self.good)
+
+    def test_a_site_whose_policy_blocks_page_fetches_still_has_its_manifest_read(self):
+        """Chrome loads the manifest for the page, so a strict policy must not make it look missing."""
+        self.assertEqual(self.strict["M10"][2], "green", self.strict["M10"])
+
+    def test_a_manifest_that_is_really_missing_is_still_reported_under_a_strict_policy(self):
+        self.assertEqual(self.gone["M10"][2], "red", self.gone["M10"])
+        self.assertIn("could not be read", self.gone["M10"][3])
 
     def test_a_plain_page_is_caught_on_every_web_row(self):
         self.assertEqual({k: v[2] for k, v in self.bad.items()},

@@ -158,12 +158,12 @@ globalThis.__shiplistProbes = {
       .map((e) => ({ lang: e.getAttribute("hreflang"), href: e.href })).filter((x) => x.lang && x.lang !== "x-default"),
   };
 },
-  MOBILE_PROBE: async (patient = true) => {
+  MOBILE_PROBE: async (patient = true, read = true) => {
   const sh = __shiplist;
   const abs = (u, base) => new URL(u, base).href;
   const link = document.querySelector("link[rel~=manifest]");
   let manifest = null, error = "", icons = [];
-  if (link) {
+  if (link && read) {  // read = false: the caller fetches it from outside, since a strict page policy blocks fetch() here
     try { manifest = await (await fetch(link.href)).json(); } catch (e) { error = String(e).slice(0, 60); }
     if (manifest && Array.isArray(manifest.icons)) {
       for (const icon of manifest.icons.slice(0, 8)) {
@@ -190,7 +190,7 @@ globalThis.__shiplistProbes = {
       return sh.seen(el) && !inText;
     });
   return {
-    link: !!link, manifest, error, icons, worker,
+    link: !!link, manifestUrl: link ? link.href : "", manifest, error, icons, worker,
     viewport, theme: !!document.querySelector('meta[name="theme-color"]'),
     apple: !!document.querySelector('link[rel="apple-touch-icon"],link[rel="apple-touch-icon-precomposed"]'),
     small: targets.filter((el) => { const r = el.getBoundingClientRect(); return Math.min(r.width, r.height) < 44; })
