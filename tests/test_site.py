@@ -228,7 +228,7 @@ class Page(unittest.TestCase):
         self.assertIn("@media (min-width:700px) and (max-height:760px){", self.page)
 
     def test_both_buttons_share_one_size_and_shape(self):
-        self.assertIn(".go,.sample{width:min(100%,330px);min-height:60px;justify-content:center;border-radius:999px}", self.page)
+        self.assertIn(".go,.sample{width:min(100%,330px);min-height:60px;justify-content:flex-start;border-radius:999px}", self.page)
 
     def test_the_landing_page_has_no_third_link(self):
         self.assertNotIn('class="start"', self.page)
