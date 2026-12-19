@@ -88,16 +88,19 @@ class Generated(unittest.TestCase):
 
 
 class SiteLink(unittest.TestCase):
-    """The site mentions the extension in exactly one place, a small link that follows the others."""
-    def test_one_quiet_link_to_the_guide(self):
+    """The site offers the extension as one button beside GitHub, and nowhere else."""
+    def test_one_button_to_the_guide(self):
         page = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
-        link = ('<a class="own" href="https://github.com/rahujeyarose/shiplist/blob/main/EXTENSION.md" '
-                'target="_blank" rel="noopener">Check the page you have open: the browser extension'
-                '<span class="sr"> (opens in a new tab)</span> &#8599;</a>')
-        self.assertEqual(page.count(link), 1)
         self.assertEqual(page.lower().count("extension.md"), 1)
-        self.assertLess(page.index("LIST.md"), page.index(link))
-        self.assertLess(page.index(link), page.index("An AI tool can miss things"))
+        button = page[page.index('<a class="sample" href="https://github.com/rahujeyarose/shiplist/blob/main/EXTENSION.md"'):]
+        button = button[:button.index("</a>") + 4]
+        self.assertIn("<b>Get the Chrome extension</b>", button)
+        self.assertIn('rel="noopener"', button)
+        self.assertIn("opens in a new tab", button)
+        github = page.index('class="go" href="https://github.com/rahujeyarose/shiplist"')
+        scorecard = page.index('<a class="sample" href="#scorecard">')
+        self.assertLess(github, page.index(button))
+        self.assertLess(page.index(button), scorecard)
 
 
 if __name__ == "__main__":
