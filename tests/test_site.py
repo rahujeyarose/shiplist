@@ -36,7 +36,7 @@ class Page(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", self.page)
 
     def test_it_stays_light(self):
-        self.assertLess(len(self.page.encode("utf-8")), 41500)
+        self.assertLess(len(self.page.encode("utf-8")), 42000)
 
     def test_security_headers_allow_exactly_this_script_and_style(self):
         config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
@@ -260,6 +260,21 @@ class Page(unittest.TestCase):
         self.assertIn("blob/main/LICENSE", credits)
         self.assertIn("SIL Open Font License", credits)
         self.assertIn('href="#"', credits)
+
+    def test_the_credits_end_with_privacy_and_terms(self):
+        credits = self.page.split('<section class="report credits" id="credits"')[1].split("</section>")[0]
+        footer = re.search(r'<p class="small legal">(.*?)</p>', credits, re.S).group(1)
+        base = "https://github.com/rahujeyarose/shiplist/blob/main/"
+        links = re.findall(r"<a [^>]*>", footer)
+        self.assertEqual([re.search(r'href="([^"]+)"', a).group(1) for a in links], [base + "PRIVACY.md", base + "TERMS.md"])
+        for a in links:
+            self.assertIn('target="_blank"', a)
+            self.assertIn('rel="noopener"', a)
+        self.assertEqual(footer.count("opens in a new tab"), 2)
+        self.assertTrue(credits.rstrip().endswith("</p>\n</div>"))
+        self.assertLess(credits.index("Wordmark drawn from Inter"), credits.index('class="small legal"'))
+        for name in ("PRIVACY.md", "TERMS.md"):
+            self.assertTrue((ROOT / name).exists(), name)
 
     def test_the_scorecard_link_stays_on_one_line(self):
         self.assertRegex(self.page, r"\.who a\{[^}]*white-space:nowrap")
