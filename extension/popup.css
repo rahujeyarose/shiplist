@@ -19,6 +19,8 @@ body {
 header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
 .mark { display: block; }
 .icon { margin-left: auto; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--soft); cursor: pointer; }
+.icon + .icon { margin-left: 0; }
+a.icon { text-decoration: none; }
 .icon:hover:not(:disabled) { background: var(--pill); color: var(--ink); }
 .icon:disabled { opacity: 0.4; cursor: default; }
 .where { display: flex; flex-direction: column; min-width: 0; }
@@ -60,4 +62,9 @@ a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-r
 .bar span { min-width: 4px; }
 .bar .green { background: var(--green); } .bar .orange { background: var(--orange); } .bar .red { background: var(--red); }
 .legend { margin: 0 0 6px; color: var(--soft); }
-.copy-all { margin: 0 0 10px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--focus); font: inherit; font-weight: 600; cursor: pointer; }
+.copy-all, .copy-card, .share { margin: 0 0 10px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--focus); font: inherit; font-weight: 600; cursor: pointer; }
+.actions { display: flex; gap: 8px; margin: 8px 0 4px; }
+.actions button { margin: 0; }
+.progress { margin: 0 0 8px; color: var(--soft); }
+footer a.rate { display: inline-flex; align-items: center; gap: 4px; }
+footer a.rate svg { color: #f5a623; }

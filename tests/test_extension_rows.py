@@ -27,12 +27,21 @@ BAD = """<!doctype html><html><head><meta charset="utf-8">
 <div aria-labelledby="missing">hello</div><button aria-label="Close" style="width:10px;height:10px">x</button>
 <button aria-label="Save now">Done</button></body></html>"""
 
+NAMED = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Named</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body><main><h1>Named</h1>
+<textarea class="border-input" placeholder="Type a message"></textarea>
+<input class="field" name="coupon">
+<input type="submit" class="go" value="Send it">
+<div aria-controls="the-menu-panel-that-is-not-there" tabindex="0" class="menu" title="Open the menu"></div>
+</main></body></html>"""
+
 SLOW = CLEAN.replace("</head>", '<link rel="manifest" href="/slow.json"></head>')
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        pages = {"/clean": CLEAN, "/bad": BAD, "/slow": SLOW}
+        pages = {"/clean": CLEAN, "/bad": BAD, "/named": NAMED, "/slow": SLOW}
         path = self.path.split("?")[0]
         if path == "/slow.json":  # a manifest that takes its time, like a bad connection
             time.sleep(2)
@@ -88,6 +97,19 @@ class InThePage(unittest.TestCase):
             self.assertEqual(got[key]["status"], status, got[key])
         self.assertIn("x.png", got["U5"]["evidence"])
         self.assertIn("#nowhere", got["U13"]["evidence"])
+
+    def test_a_finding_names_the_element_by_what_people_can_see_or_what_it_is_called(self):
+        self.open("/named")
+        got = {r["key"]: r for r in run_page(self.browser)["rows"]}
+        w1 = got["W1"]["evidence"]
+        self.assertIn('textarea.border-input "Type a message"', w1)  # the placeholder says which one
+        self.assertIn("input.field[name=coupon]", w1)  # no words at all: its name attribute does
+        self.assertIn('"Open the menu"', got["W13"]["evidence"])  # a title counts as words
+
+    def test_a_long_finding_is_not_cut_in_the_middle_of_a_word_so_soon(self):
+        self.open("/named")
+        evidence = {r["key"]: r for r in run_page(self.browser)["rows"]}["W13"]["evidence"]
+        self.assertIn("points at missing #the-menu-panel-that-is-not-there", evidence)
 
     def test_a_clean_page_has_no_red_or_orange_on_the_rows_that_can_see_it(self):
         self.open("/clean")

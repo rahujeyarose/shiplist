@@ -8,9 +8,12 @@ globalThis.__shiplistProbes = {
     return box.width > 0 && box.height > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !el.closest("[inert]");
   };
   const label = (el) => {
-    const words = (el.getAttribute("aria-label") || el.innerText || el.getAttribute("alt") || "").trim().slice(0, 30);
+    const sendsValue = el.tagName === "INPUT" && /^(button|submit|reset)$/.test(el.type);
+    const words = (el.getAttribute("aria-label") || el.innerText || el.getAttribute("alt") || el.getAttribute("placeholder")
+      || el.getAttribute("title") || (sendsValue ? el.value : "") || "").trim().slice(0, 30);
     const kind = el.tagName.toLowerCase() + (el.id ? "#" + el.id : typeof el.className === "string" && el.className ? "." + el.className.split(/\s+/)[0] : "");
-    return words ? `${kind} "${words}"` : kind;
+    const called = !words && !el.id && el.getAttribute("name") ? "[name=" + el.getAttribute("name").slice(0, 30) + "]" : "";
+    return words ? `${kind} "${words}"` : kind + called;
   };
   const look = (el) => ["", "::before", "::after"].map((part) => {
     const s = getComputedStyle(el, part || null);

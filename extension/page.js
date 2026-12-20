@@ -12,7 +12,7 @@
   const remaining = () => Math.max(0, limit - (Date.now() - started));
 
   // ---- the same text handling as _inert and _few in shiplist.py
-  const inert = (text) => Array.from(String(text).replace(/[|`<>\r\n]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 50).join("");
+  const inert = (text) => Array.from(String(text).replace(/[|`<>\r\n]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 90).join("");
   const few = (items) => {
     const shown = [];
     for (const item of items) {

@@ -79,6 +79,60 @@
         "", "Shiplist is free and open source: " + ABOUT]).join("\n");
   }
 
+  // ---- what changed since the last run in this popup (kept in memory only, never stored)
+  let previous = null;
+
+  function progress(before, rows) {
+    const now = {};
+    for (const r of rows) now[r.key] = r.status;
+    const wasProblem = Object.keys(before).filter((k) => before[k] in SEVERITY);
+    const isProblem = Object.keys(now).filter((k) => now[k] in SEVERITY);
+    const fixed = wasProblem.filter((k) => now[k] === "green").length;
+    const added = isProblem.filter((k) => !(before[k] in SEVERITY)).length;
+    const open = isProblem.filter((k) => before[k] in SEVERITY).length;
+    if (!wasProblem.length && !isProblem.length) return "";
+    if (!fixed && !added) return "No change since the last run";
+    const parts = [];
+    if (fixed) parts.push(fixed + " fixed");
+    if (added) parts.push(added + " new");
+    parts.push(open ? open + " still open" : "nothing left open");
+    return parts.join(", ");
+  }
+
+  // ---- the scorecard as text, to paste into a pull request or a ticket, and a short message to share
+  function hostOf(url) {
+    try { return new URL(url).host; } catch (e) { return url; }
+  }
+
+  function scorecardText(result) {
+    const sum = summarise(result);
+    const rows = result.rows || [];
+    const shown = JUDGED.filter((s) => sum.count[s]).map((s) => sum.count[s] + " " + s).join(", ");
+    const lines = ["Shiplist scorecard for " + result.url, sum.line + (shown ? " (" + shown + ")" : ""), ""];
+    if (sum.problems.length) {
+      lines.push("Problems, worst first");
+      for (const r of sum.problems) lines.push("- " + r.key + " " + r.name + ": " + r.evidence);
+      lines.push("");
+    }
+    const green = rows.filter((r) => r.status === "green").map((r) => r.key);
+    if (green.length) lines.push("Green: " + green.join(", "), "");
+    const apart = [];
+    if (sum.desktop.length) apart.push(sum.desktop.length + " for the desktop tool");
+    if (sum.folder.length) apart.push(sum.folder.length + " for the project folder");
+    const people = rows.filter((r) => r.status === "human").length;
+    const broke = rows.filter((r) => r.status === "error").length;
+    if (people) apart.push(people + " for a person");
+    if (broke) apart.push(broke + " could not run");
+    if (apart.length) lines.push("Not judged here: " + apart.join(", "), "");
+    lines.push("Checked at " + result.width + "px wide, in " + result.scheme + " mode.",
+      "Shiplist is free and open source: " + ABOUT);
+    return lines.join("\n");
+  }
+
+  function shareText(result) {
+    return "Shiplist scorecard for " + hostOf(result.url) + ": " + summarise(result).line + ".";
+  }
+
   // ---- drawing
   function el(doc, tag, className, text) {
     const node = doc.createElement(tag);
@@ -96,6 +150,25 @@
         button.textContent = "Copied";
       } catch (e) {
         button.textContent = "Could not copy";
+      }
+    });
+    return button;
+  }
+
+  function shareButton(doc, text) {
+    const button = el(doc, "button", "share", "Share");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      const nav = doc.defaultView.navigator;
+      try {
+        if (typeof nav.share === "function") {
+          await nav.share({ title: "Shiplist scorecard", text, url: ABOUT });
+        } else {
+          await nav.clipboard.writeText(text + "\n" + ABOUT);
+          button.textContent = "Copied";
+        }
+      } catch (e) {
+        if (!e || e.name !== "AbortError") button.textContent = "Could not share";  // closing the share sheet is not a failure
       }
     });
     return button;
@@ -134,8 +207,12 @@
 
     const problems = doc.getElementById("problems");
     problems.replaceChildren();
+    const change = previous && previous.url === result.url ? progress(previous.status, result.rows || []) : "";
+    previous = { url: result.url, status: Object.fromEntries((result.rows || []).map((r) => [r.key, r.status])) };
+    const addProgress = () => { if (change) problems.appendChild(el(doc, "p", "progress", change)); };
     if (sum.problems.length) {
       problems.appendChild(el(doc, "p", "lead", sum.problems.length === 1 ? "1 problem found" : sum.problems.length + " problems found"));
+      addProgress();
       if (sum.problems.length > 1) {
         problems.appendChild(copyButton(doc, "copy-all", "Copy all fix prompts", fixAllPrompt(sum.problems, result.url)));
       }
@@ -144,6 +221,7 @@
       problems.appendChild(list);
     } else if (sum.judged) {
       problems.appendChild(el(doc, "p", "lead", "Nothing wrong on the rows judged here"));
+      addProgress();
     } else {
       problems.appendChild(el(doc, "p", "lead", "Nothing could be judged on this page"));
     }
@@ -169,6 +247,10 @@
       card.appendChild(bar);
       card.appendChild(el(doc, "p", "legend", text));
     }
+    const actions = el(doc, "div", "actions");
+    actions.appendChild(copyButton(doc, "copy-card", "Copy scorecard", scorecardText(result)));
+    actions.appendChild(shareButton(doc, shareText(result)));
+    card.appendChild(actions);
     card.appendChild(el(doc, "p", "quiet", "Checked at " + result.width + "px wide, in " + result.scheme + " mode."));
     for (const [status, label] of GROUPS) {
       const rows = (result.rows || []).filter((r) => r.status === status);
@@ -251,6 +333,6 @@
     await run(api, doc);
   }
 
-  window.ShiplistPopup = { summarise, fixPrompt, fixAllPrompt, render, start, HOW };
+  window.ShiplistPopup = { summarise, fixPrompt, fixAllPrompt, scorecardText, shareText, progress, render, start, HOW };
   if (typeof chrome !== "undefined" && chrome.scripting && chrome.tabs) start(chrome, document);
 })();

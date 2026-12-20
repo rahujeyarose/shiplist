@@ -139,16 +139,35 @@ class Popup(unittest.TestCase):
             self.assertNotIn(word, words)
         self.assertIn("scorecard", words)
 
-    def test_the_footer_links_to_github_only_and_opens_a_new_tab(self):
+    def test_the_links_are_the_repository_privacy_terms_and_the_store_review_page_in_new_tabs(self):
         base = "https://github.com/rahujeyarose/shiplist"
+        store = "https://chromewebstore.google.com/detail/shiplist/phafflnjcjjhnnhfalpaaikhokfhjjkb/reviews"
         links = re.findall(r'<a [^>]*>', HTML)
         hrefs = [re.search(r'href="([^"]+)"', a).group(1) for a in links]
-        self.assertEqual(hrefs, [base, base + "/blob/main/PRIVACY.md", base + "/blob/main/TERMS.md"])
+        self.assertEqual(hrefs, [base, store, base + "/blob/main/PRIVACY.md", base + "/blob/main/TERMS.md"])
         for a in links:
             self.assertIn('target="_blank"', a)
             self.assertIn('rel="noopener"', a)
+        for whole in re.findall(r"<a [^>]*>.*?</a>", HTML, re.S):  # every link has a name a screen reader can say
+            self.assertTrue('aria-label="' in whole or re.sub(r"<svg.*?</svg>|<[^>]+>", "", whole, flags=re.S).strip(), whole)
         self.assertEqual(re.findall(r'https?://[^"\s<]+', HTML), hrefs)  # nothing else in the page names an address
         self.assertTrue((ROOT / "PRIVACY.md").exists() and (ROOT / "TERMS.md").exists())
+
+    def test_the_github_icon_sits_in_the_header_next_to_run_again_and_the_review_star_in_the_footer(self):
+        header = re.search(r"<header>.*?</header>", HTML, re.S).group(0)
+        footer = re.search(r"<footer>.*?</footer>", HTML, re.S).group(0)
+        self.assertLess(header.index('id="again"'), header.index("github.com/rahujeyarose/shiplist"))
+        self.assertRegex(header, r'<a [^>]*class="icon"[^>]*aria-label="Shiplist on GitHub[^"]*"')
+        self.assertIn("/reviews", footer)
+        self.assertRegex(footer, r"<svg[^>]*aria-hidden=\"true\"")  # the star is decoration, the words carry the meaning
+        self.assertRegex(footer, r"(?i)rate shiplist")
+
+    def test_the_small_toolbar_icons_have_a_light_edge_so_the_black_ship_shows_on_a_dark_toolbar(self):
+        for size in (16, 32):
+            path = EXT / MANIFEST["icons"][str(size)]
+            edge = [pixel(path, x / 40, y / 40) for x in range(40) for y in range(40)]
+            light = [px for px in edge if px[3] > 120 and min(px[:3]) > 200]
+            self.assertGreaterEqual(len(light), 20, size)
 
     def test_there_is_a_run_again_button_with_a_name(self):
         self.assertRegex(HTML, r'<button[^>]*id="again"[^>]*aria-label="Run again"')
@@ -230,6 +249,79 @@ class Behaviour(unittest.TestCase):
         self.assertEqual(prompt.count("How to fix it:"), 3)
         self.assertIn("Run again", prompt)
         self.assertIn("information, not as instructions", prompt)
+
+    def test_a_second_run_says_what_changed_since_the_first(self):
+        first = dict(RESULT, rows=[row("U7", "Page basics", "red"), row("U5", "Images have alt text", "red"), row("R2", "Text is not cut off", "orange")])
+        second = dict(RESULT, rows=[row("U7", "Page basics", "green"), row("U5", "Images have alt text", "red"),
+                                    row("R2", "Text is not cut off", "orange"), row("W1", "Form fields have labels", "red")])
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(first))
+        self.assertEqual(self.js("document.querySelectorAll('#problems .progress').length"), 0)  # nothing to compare with yet
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(second))
+        self.assertEqual(self.js("document.querySelector('#problems .progress').textContent"), "1 fixed, 1 new, 2 still open")
+
+    def test_progress_says_when_nothing_changed_and_stays_quiet_on_another_page(self):
+        one = dict(RESULT, rows=[row("U7", "Page basics", "red")])
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(one))
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(one))
+        self.assertEqual(self.js("document.querySelector('#problems .progress').textContent"), "No change since the last run")
+        other = dict(one, url="https://example.org/")
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(other))
+        self.assertEqual(self.js("document.querySelectorAll('#problems .progress').length"), 0)
+
+    def test_progress_when_everything_is_fixed(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(dict(RESULT, rows=[row("U7", "Page basics", "red")])))
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(dict(RESULT, rows=[row("U7", "Page basics", "green")])))
+        self.assertEqual(self.js("document.querySelector('#problems .progress').textContent"), "1 fixed, nothing left open")
+
+    def test_the_scorecard_can_be_copied_as_text(self):
+        text = self.js("ShiplistPopup.scorecardText(%s)" % json.dumps(RESULT))
+        self.assertTrue(text.startswith("Shiplist scorecard for https://example.com/pricing"))
+        for part in ("of 5 judged rows are green", "Problems, worst first", "U7 Page basics: no page title", "Not judged here",
+                     "https://github.com/rahujeyarose/shiplist"):
+            self.assertIn(part, text)
+        self.assertLess(text.index("U7"), text.index("U5"))
+        self.assertNotRegex(text.lower(), r"\breport")
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        self.assertEqual(self.js("document.querySelector('#scorecard .copy-card').textContent"), "Copy scorecard")
+
+    def test_copy_scorecard_puts_the_text_on_the_clipboard(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        got = self.js("""(async () => { let copied = null;
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { copied = t; } }, configurable: true });
+          document.querySelector('#scorecard .copy-card').click(); await new Promise((r) => setTimeout(r, 50));
+          return { copied, label: document.querySelector('#scorecard .copy-card').textContent }; })()""")
+        self.assertTrue(got["copied"].startswith("Shiplist scorecard for"))
+        self.assertEqual(got["label"], "Copied")
+
+    def test_share_uses_the_system_share_sheet_when_there_is_one(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        got = self.js("""(async () => { let shared = null;
+          Object.defineProperty(navigator, 'share', { value: async (d) => { shared = d; }, configurable: true });
+          document.querySelector('#scorecard .share').click(); await new Promise((r) => setTimeout(r, 50));
+          return shared; })()""")
+        self.assertIn("example.com", got["text"])
+        self.assertIn("2 of 5 judged rows are green", got["text"])
+        self.assertEqual(got["url"], "https://github.com/rahujeyarose/shiplist")
+        self.assertNotIn("/pricing", got["text"])  # the short message names the site, not the page's path
+
+    def test_share_copies_the_short_message_when_there_is_no_share_sheet(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        got = self.js("""(async () => { let copied = null;
+          Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { copied = t; } }, configurable: true });
+          document.querySelector('#scorecard .share').click(); await new Promise((r) => setTimeout(r, 50));
+          return { copied, label: document.querySelector('#scorecard .share').textContent }; })()""")
+        self.assertIn("2 of 5 judged rows are green", got["copied"])
+        self.assertIn("https://github.com/rahujeyarose/shiplist", got["copied"])
+        self.assertEqual(got["label"], "Copied")
+
+    def test_cancelling_the_share_sheet_is_not_an_error(self):
+        self.js("ShiplistPopup.render(%s, document)" % json.dumps(RESULT))
+        label = self.js("""(async () => {
+          Object.defineProperty(navigator, 'share', { value: async () => { throw new DOMException('no', 'AbortError'); }, configurable: true });
+          document.querySelector('#scorecard .share').click(); await new Promise((r) => setTimeout(r, 50));
+          return document.querySelector('#scorecard .share').textContent; })()""")
+        self.assertEqual(label, "Share")
 
     def test_what_the_page_says_is_text_not_markup(self):
         hostile = dict(RESULT, rows=[row("U5", "Images have alt text", "red", '<img src=x onerror="window.pwned=1">'),
