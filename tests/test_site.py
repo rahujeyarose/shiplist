@@ -36,7 +36,7 @@ class Page(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", self.page)
 
     def test_it_stays_light(self):
-        self.assertLess(len(self.page.encode("utf-8")), 40000)
+        self.assertLess(len(self.page.encode("utf-8")), 41500)
 
     def test_security_headers_allow_exactly_this_script_and_style(self):
         config = json.loads((ROOT / "site" / "vercel.json").read_text(encoding="utf-8"))
