@@ -276,6 +276,16 @@ class Page(unittest.TestCase):
         for name in ("PRIVACY.md", "TERMS.md"):
             self.assertTrue((ROOT / name).exists(), name)
 
+    def test_the_hotspot_cursor_takes_its_colours_from_the_theme(self):
+        # the cursor is the path with class "cur" itself, so a "descendant path" rule never reached it and it
+        # stayed black on the dark page
+        css = self.page.split("<style>")[1].split("</style>")[0]
+        rules = re.findall(r"\.cur\{([^}]*)\}", css)
+        body = ";".join(rules)
+        self.assertIn("fill:var(--ink)", body)
+        self.assertIn("stroke:var(--bg)", body)
+        self.assertNotIn(".cur path", css)
+
     def test_the_scorecard_link_stays_on_one_line(self):
         self.assertRegex(self.page, r"\.who a\{[^}]*white-space:nowrap")
 
