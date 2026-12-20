@@ -89,12 +89,15 @@ class Generated(unittest.TestCase):
 
 class SiteLink(unittest.TestCase):
     """The site offers the extension as one button beside GitHub, and nowhere else."""
-    def test_one_button_to_the_guide(self):
+    STORE = "https://chromewebstore.google.com/detail/shiplist/phafflnjcjjhnnhfalpaaikhokfhjjkb"
+
+    def test_one_button_to_the_store(self):
         page = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
-        self.assertEqual(page.lower().count("extension.md"), 1)
-        button = page[page.index('<a class="sample" href="https://github.com/rahujeyarose/shiplist/blob/main/EXTENSION.md"'):]
+        self.assertEqual(page.count(self.STORE), 1)
+        self.assertNotIn("extension.md", page.lower())
+        button = page[page.index('<a class="sample" href="' + self.STORE + '"'):]
         button = button[:button.index("</a>") + 4]
-        self.assertIn("<b>Get the Chrome extension</b>", button)
+        self.assertIn("<b>Add to Chrome</b>", button)
         self.assertIn('rel="noopener"', button)
         self.assertIn("opens in a new tab", button)
         github = page.index('class="go" href="https://github.com/rahujeyarose/shiplist"')

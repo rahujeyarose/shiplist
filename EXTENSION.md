@@ -6,12 +6,13 @@ It is the page side of shiplist, the same rows and the same wording as `shiplist
 
 ## Install it
 
-The extension is not in a store yet. Load it from a copy of the repository:
+Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/shiplist/phafflnjcjjhnnhfalpaaikhokfhjjkb) and choose **Add to Chrome**. It works in Chrome, and in Edge and Brave, which can install from the same store. Then open your own site, click the shiplist button, and read the answer.
+
+**Or load it from the repository,** if you want to read or change the code first:
 
 1. Download or clone [shiplist](https://github.com/rahujeyarose/shiplist).
-2. Open `chrome://extensions` in Chrome, Edge or Brave and switch on **Developer mode**.
+2. Open `chrome://extensions` and switch on **Developer mode**.
 3. Choose **Load unpacked** and pick the `extension` folder.
-4. Open your own site, click the shiplist button, and read the answer.
 
 To open it without the mouse, press Alt+Shift+S. You can change the keys at `chrome://extensions/shortcuts`. The round arrow at the top right is **Run again**: fix something, reload your page, and press it to read the page afresh without closing the popup. On the Problems tab, **Copy all fix prompts** puts every problem in one prompt, worst first. The top of the Scorecard shows a bar of green, orange and red rows, which is a count and never a launch score.
 

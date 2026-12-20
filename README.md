@@ -72,7 +72,7 @@ Anything a program cannot judge shows as **Needs a human**.
 
 **Optional: know when it goes down.** [`watch`](WATCH.md) loads your site on repeat and alerts you when it stops answering and when it is back. `schedule` sets it up on GitHub or cron.
 
-**Optional: on the page you have open.** The [browser extension](EXTENSION.md) runs the page rows on the tab you are looking at and shows what is wrong, with a fix prompt for each, and a scorecard of what it could judge. It reads the page only when you click, and sends nothing anywhere.
+**Optional: on the page you have open.** The [browser extension](https://chromewebstore.google.com/detail/shiplist/phafflnjcjjhnnhfalpaaikhokfhjjkb) ([guide](EXTENSION.md)) runs the page rows on the tab you are looking at and shows what is wrong, with a fix prompt for each, and a scorecard of what it could judge. It reads the page only when you click, and sends nothing anywhere.
 
 ## Pages to have
 
