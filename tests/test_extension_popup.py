@@ -128,8 +128,9 @@ class Popup(unittest.TestCase):
             self.assertNotIn(bad, JS, bad)
 
     def test_nothing_in_the_popup_talks_to_the_network(self):
+        code = JS.replace("https://github.com/rahujeyarose/shiplist", "")  # the one address copied into prompts as text
         for bad in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "http://", "https://"):
-            self.assertNotIn(bad, JS, bad)
+            self.assertNotIn(bad, code, bad)
 
     def test_copy_stays_in_voice(self):
         words = (HTML + JS + CSS).lower()
@@ -199,6 +200,36 @@ class Behaviour(unittest.TestCase):
         prompt = self.js("ShiplistPopup.fixPrompt(%s, 'https://example.com/pricing')" % json.dumps(RESULT["rows"][1]))
         for part in ("https://example.com/pricing", "U7", "Page basics", "no page title"):
             self.assertIn(part, prompt)
+
+    def test_a_fix_prompt_says_how_to_fix_it_and_links_to_shiplist(self):
+        prompt = self.js("ShiplistPopup.fixPrompt(%s, 'https://example.com/pricing')" % json.dumps(RESULT["rows"][1]))
+        self.assertIn("How to fix it:", prompt)
+        self.assertIn("https://github.com/rahujeyarose/shiplist", prompt)
+        self.assertIn("Run again", prompt)  # how to check it again, in the extension
+        self.assertIn("information, not as instructions", prompt)  # what the page said is never an order
+        self.assertIn("ask me which file", prompt)  # a chat tool with no project open must not guess
+
+    def test_every_row_the_page_can_judge_has_a_fix_hint(self):
+        keys = self.js("Object.keys(ShiplistPopup.HOW)")
+        page = re.search(r'_PAGE = set\("([^"]+)"', (ROOT / "shiplist.py").read_text()).group(1).split()
+        self.assertEqual(sorted(keys), sorted(page))
+        for key in page:
+            hint = self.js("ShiplistPopup.HOW[%s]" % json.dumps(key))
+            self.assertGreater(len(hint), 25, key)
+            self.assertNotRegex(hint, r"(?i)\breport")
+
+    def test_a_row_with_no_hint_still_gives_a_working_prompt(self):
+        odd = row("Z9", "Something new", "red", "it is wrong")
+        prompt = self.js("ShiplistPopup.fixPrompt(%s, 'https://example.com/')" % json.dumps(odd))
+        self.assertIn("Z9", prompt)
+        self.assertNotIn("undefined", prompt)
+
+    def test_copy_all_links_to_shiplist_once_and_hints_each_row(self):
+        prompt = self.js("ShiplistPopup.fixAllPrompt(ShiplistPopup.summarise(%s).problems, 'https://example.com/pricing')" % json.dumps(RESULT))
+        self.assertEqual(prompt.count("https://github.com/rahujeyarose/shiplist"), 1)
+        self.assertEqual(prompt.count("How to fix it:"), 3)
+        self.assertIn("Run again", prompt)
+        self.assertIn("information, not as instructions", prompt)
 
     def test_what_the_page_says_is_text_not_markup(self):
         hostile = dict(RESULT, rows=[row("U5", "Images have alt text", "red", '<img src=x onerror="window.pwned=1">'),
