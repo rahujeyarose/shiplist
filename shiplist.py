@@ -37,6 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import urllib.robotparser
 import http.client
 
 # ---------------------------------------------------------------- 1. Constants and types
@@ -1923,7 +1924,7 @@ UI_MARK = {"green": "🟢 Green", "orange": "🟠 Orange", "red": "🔴 Red", "n
            "human": "🧑 Needs a human"}
 
 
-def render_ui(address, rows, design=(), wcag=(), langs=(), mobile=()):
+def render_ui(address, rows, design=(), wcag=(), langs=(), mobile=(), seo=()):
     count = collections.Counter(r[2] for r in list(rows) + list(design))
     out = ["# Shiplist UI and design: %s" % address, "",
            "%s %d · %s %d · %s %d · %s %d" % (UI_MARK["green"], count["green"], UI_MARK["orange"], count["orange"],
@@ -1939,6 +1940,8 @@ def render_ui(address, rows, design=(), wcag=(), langs=(), mobile=()):
         out += ["", render_langs(langs)]
     if mobile:
         out += ["", render_mobile(mobile)]
+    if seo:
+        out += ["", render_seo(seo)]
     out += ["", "Tested in Chrome only. The rest needs a person: see UI.md."]
     return "\n".join(out)
 
@@ -1975,12 +1978,13 @@ def cmd_ui(args):
         wcag = wcag_rows(browser, address) if args.wcag else []
         said = lang_rows(browser, address, langs) if langs else []
         phone = mobile_web_rows(browser, address) + mobile_human_rows() if args.mobile else []
+        seo = seo_rows(browser, address) if args.seo else []
     except ChromeError as e:
         print(str(e), file=sys.stderr)
         return 2
     finally:
         browser.close()
-    print(render_ui(address, rows, design, wcag, said, phone))
+    print(render_ui(address, rows, design, wcag, said, phone, seo))
     return 1 if any(r[2] == "red" for r in rows + design + wcag + said + phone) else 0
 
 
@@ -2950,6 +2954,117 @@ def render_mobile(rows, note=""):
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- 18b. Sharing and search (S), optional and unscored
+
+SEO_NAME = {
+    "S1": "Title and description say what the page is",
+    "S2": "A shared link shows a preview",
+    "S3": "Search engines are not told to stay away",
+    "S4": "The canonical address is this site",
+}
+
+STARTER_TITLES = ("react app", "vite app", "vite + react", "vite + react + ts", "create next app", "document", "untitled")
+
+SEO_PROBE = r"""() => {
+  const get = (selector, name) => (document.querySelector(selector)?.getAttribute(name) || "").trim();
+  return {
+    title: document.title.trim(),
+    description: get('meta[name="description" i]', "content"),
+    ogTitle: get('meta[property="og:title"]', "content"),
+    ogDescription: get('meta[property="og:description"]', "content"),
+    ogImage: get('meta[property="og:image"]', "content"),
+    canonical: get('link[rel="canonical" i]', "href"),
+    robots: get('meta[name="robots" i]', "content"),
+  };
+}"""
+
+
+def _hides(value):
+    """True when a robots value asks search engines to leave the page out."""
+    return bool(re.search(r"\b(noindex|none)\b", value.lower()))
+
+
+def judge_seo(address, probe, outside):
+    """S1-S4 from what the page says and what was fetched from outside it. Never red: a private app may not care."""
+    def row(key, problems, good, status=None):
+        return (key, SEO_NAME[key], status or ("orange" if problems else "green"), "; ".join(problems) or good)
+
+    title = []
+    if not probe["title"]:
+        title.append("There is no title")
+    elif probe["title"].lower() in STARTER_TITLES:
+        title.append("The title is still the starter one: " + _inert(probe["title"]))
+    if not probe["description"]:
+        title.append("There is no meta description")
+
+    share = ["%s is missing" % name for name, key in (("og:title", "ogTitle"), ("og:description", "ogDescription"),
+                                                     ("og:image", "ogImage")) if not probe[key]]
+    if probe["ogImage"] and outside["image"]:
+        share.append("The og:image does not load: " + _inert(outside["image"]))
+
+    hidden = []
+    if _hides(probe["robots"]):
+        hidden.append("A robots meta tag says noindex")
+    if _hides(outside["header"]):
+        hidden.append("The X-Robots-Tag header says noindex")
+    if outside["blocked"]:
+        hidden.append("robots.txt blocks this page")
+    if hidden:
+        hidden.append("fine if this app is private")
+
+    here = urllib.parse.urlsplit(address)
+    local = not is_web(address) or (here.hostname or "") in ("localhost", "127.0.0.1", "::1")
+    rows = [row("S1", title, "The page has its own title and a description"),
+            row("S2", share, "A title, description and image are set for link previews"),
+            row("S3", hidden, "Nothing asks search engines to leave this page out")]
+    if not probe["canonical"]:
+        rows.append(row("S4", [], "No canonical link is set", "na"))
+    elif local:
+        rows.append(row("S4", [], "Not compared: this address is a local copy", "na"))
+    else:
+        there = urllib.parse.urlsplit(urllib.parse.urljoin(address, probe["canonical"]))
+        wrong = [] if there.hostname == here.hostname else ["The canonical link points to " + _inert(there.netloc)]
+        rows.append(row("S4", wrong, "The canonical link points to this site"))
+    return rows
+
+
+def _seo_outside(address, probe):
+    """What the page cannot say about itself: does the preview image load, and do the header or robots.txt hide it."""
+    outside = {"image": "", "header": "", "blocked": False}
+    if probe["ogImage"]:
+        where = urllib.parse.urljoin(address, probe["ogImage"])
+        if not is_web(where):
+            outside["image"] = "it is not a web address"
+        else:
+            status, headers, body, _ = fetch(where)
+            if status != 200:
+                outside["image"] = "answered %s" % status if status else "could not be reached"
+            elif not (headers.get("Content-Type") or "").lower().startswith("image/"):
+                outside["image"] = "the address answers, but not with a picture"
+    if is_web(address):
+        outside["header"] = fetch(address)[1].get("X-Robots-Tag") or ""
+        status, body = _get(urllib.parse.urljoin(address, "/robots.txt"))
+        if status == 200:
+            rules = urllib.robotparser.RobotFileParser()
+            rules.parse(body.decode("utf-8", "replace").splitlines())
+            outside["blocked"] = not rules.can_fetch("*", address)
+    return outside
+
+
+def seo_rows(browser, address):
+    """S1-S4 for the page at this address."""
+    browser.open(address)
+    probe = browser.call(SEO_PROBE)
+    return judge_seo(address, probe, _seo_outside(address, probe))
+
+
+def render_seo(rows):
+    out = ["## Sharing and search (optional)", "", "| # | Test | Result | Evidence |", "|---|---|---|---|"]
+    out += ["| %s | %s | %s | %s |" % (key, name, UI_MARK[status], evidence) for key, name, status, evidence in rows]
+    out += ["", "These never change the score. An app behind a sign-in does not need to be found by search."]
+    return "\n".join(out)
+
+
 # ---------------------------------------------------------------- 19. Watch and schedule
 
 WATCH_STATE = ".shiplist-watch.json"
@@ -3545,6 +3660,10 @@ def cmd_run(args):
     if wcag_wanted and not args.url:
         print("--wcag needs --url: it tests the live page in Chrome. Nothing was run for it.")
         wcag_wanted = False
+    seo_wanted = bool(args.seo)
+    if seo_wanted and not args.url:
+        print("--seo needs --url: it tests the live page in Chrome. Nothing was run for it.")
+        seo_wanted = False
     ctx = {"project": args.project, "url": args.url, "build": args.build, "apis": args.api, "no_osv": args.no_osv}
     results = run_checks(ctx)
     if args.json:
@@ -3558,8 +3677,8 @@ def cmd_run(args):
     mobile = []
     if args.mobile:
         mobile = mobile_source_rows(args.project)
-    if wcag_wanted or langs or (args.mobile and args.url):
-        wcag, said = [], []
+    if wcag_wanted or langs or seo_wanted or (args.mobile and args.url):
+        wcag, said, seo = [], [], []
         browser = Browser()
         try:
             browser.start()
@@ -3569,6 +3688,8 @@ def cmd_run(args):
                 said = lang_rows(browser, args.url, langs)
             if args.mobile and args.url:
                 mobile += mobile_web_rows(browser, args.url)
+            if seo_wanted:
+                seo = seo_rows(browser, args.url)
         except ChromeError as e:
             print(str(e), file=sys.stderr)
         finally:
@@ -3578,6 +3699,8 @@ def cmd_run(args):
                 text += "\n\n" + render_wcag(wcag)
             if said:
                 text += "\n\n" + render_langs(said)
+            if seo:
+                text += "\n\n" + render_seo(seo)
         if any(r[2] == "red" for r in wcag + said):
             code = code or 1
     if mobile:
@@ -3609,6 +3732,7 @@ def build_parser():
     run_.add_argument("--json", action="store_true", help="print JSON instead of the table")
     run_.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows in Chrome (needs --url)")
     run_.add_argument("--mobile", action="store_true", help="mobile rows: reads React Native, Expo, Flutter, Android and iOS source; with --url also tests the web app")
+    run_.add_argument("--seo", action="store_true", help="also test link previews and search settings, unscored (needs --url)")
     run_.add_argument("--lang", help="also test these languages in Chrome, e.g. en,ar,de (needs --url)")
     run_.set_defaults(func=cmd_run)
     ui = sub.add_parser("ui", help="open a page in Chrome and test how it looks and behaves")
@@ -3616,6 +3740,7 @@ def build_parser():
     ui.add_argument("--wcag", action="store_true", help="also run the WCAG 2.2 rows")
     ui.add_argument("--lang", help="also test these languages, for example en,ar,de")
     ui.add_argument("--mobile", action="store_true", help="also run the phone and installable web app rows")
+    ui.add_argument("--seo", action="store_true", help="also test link previews and search settings, unscored")
     ui.set_defaults(func=cmd_ui)
     lst = sub.add_parser("list", help="the 98 items and which ones a program tests")
     lst.set_defaults(func=cmd_list)

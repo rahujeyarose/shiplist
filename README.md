@@ -67,6 +67,7 @@ Twelve things for any basic AI app. Each says what passing looks like and links 
 - `--wcag` for WCAG 2.2
 - `--lang en,ar,de` for other languages and right-to-left layouts
 - `--mobile` for mobile apps (React Native, Expo, Flutter, Android, iOS) and installable web apps
+- `--seo` for link previews and search settings (never scored)
 
 Anything a program cannot judge shows as **Needs a human**.
 

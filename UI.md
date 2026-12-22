@@ -131,6 +131,23 @@ python3 shiplist/shiplist.py run ./my-app --mobile --url https://your-site.examp
 
 Native and cross-platform apps are read, not run, so a rule is only as good as what shows up in the source. Rows say Not tested when the platform they read is not in the project, and N/A when there is no mobile code at all.
 
+## Sharing and search (optional, never scored)
+
+Add `--seo` to `ui ADDRESS`, or to `run PROJECT --url ADDRESS`. These rows are never Red and never change the score: an app behind a sign-in does not need to be found by search.
+
+```bash
+python3 shiplist/shiplist.py ui https://your-site.example --seo
+```
+
+| # | Check | Passes when |
+|---|---|---|
+| S1 | Title and description say what the page is | The title is your own, not a starter one, and there is a meta description |
+| S2 | A shared link shows a preview | `og:title`, `og:description` and `og:image` are set, and the image loads |
+| S3 | Search engines are not told to stay away | No `noindex` in a meta tag or header, and `robots.txt` does not block the page |
+| S4 | The canonical address is this site | A canonical link, if set, points to the host you tested (not compared on a local address) |
+
+The browser extension does not judge these rows.
+
 ## Check the rest by hand
 
 | # | Check | Passes when |
