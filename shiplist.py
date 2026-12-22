@@ -2956,12 +2956,9 @@ def render_mobile(rows, note=""):
 
 # ---------------------------------------------------------------- 18b. Sharing and search (S), optional and unscored
 
-SEO_NAME = {
-    "S1": "Title and description say what the page is",
-    "S2": "A shared link shows a preview",
-    "S3": "Search engines are not told to stay away",
-    "S4": "The canonical address is this site",
-}
+SEO_ROWS = (("S1", "Title and description say what the page is"), ("S2", "A shared link shows a preview"),
+            ("S3", "Search engines are not told to stay away"), ("S4", "The canonical address is this site"))
+SEO_NAME = dict(SEO_ROWS)
 
 STARTER_TITLES = ("react app", "vite app", "vite + react", "vite + react + ts", "create next app", "document", "untitled")
 
@@ -2975,17 +2972,29 @@ SEO_PROBE = r"""() => {
     ogImage: get('meta[property="og:image"]', "content"),
     canonical: get('link[rel="canonical" i]', "href"),
     robots: get('meta[name="robots" i]', "content"),
+    url: location.href,
   };
 }"""
 
 
 def _hides(value):
     """True when a robots value asks search engines to leave the page out."""
-    return bool(re.search(r"\b(noindex|none)\b", value.lower()))
+    # whole directives only: "max-image-preview:none" hides nothing
+    return any(re.fullmatch(r"(?:[\w-]*bot\s*:\s*)?(?:noindex|none)", part.strip()) for part in value.lower().split(","))
+
+
+def _host(name):
+    """A host name as a browser writes it, so bücher.example and its xn-- form compare equal."""
+    try:
+        return name.encode("idna").decode()
+    except UnicodeError:
+        return name
 
 
 def judge_seo(address, probe, outside):
-    """S1-S4 from what the page says and what was fetched from outside it. Never red: a private app may not care."""
+    """S1-S4 from what the page says and what was fetched from outside it. Never red: a private app may not care.
+
+    outside is None when nothing could be fetched (the browser extension), and the rows then say what was not looked at."""
     def row(key, problems, good, status=None):
         return (key, SEO_NAME[key], status or ("orange" if problems else "green"), "; ".join(problems) or good)
 
@@ -2999,15 +3008,15 @@ def judge_seo(address, probe, outside):
 
     share = ["%s is missing" % name for name, key in (("og:title", "ogTitle"), ("og:description", "ogDescription"),
                                                      ("og:image", "ogImage")) if not probe[key]]
-    if probe["ogImage"] and outside["image"]:
+    if outside and probe["ogImage"] and outside["image"]:
         share.append("The og:image does not load: " + _inert(outside["image"]))
 
     hidden = []
     if _hides(probe["robots"]):
         hidden.append("A robots meta tag says noindex")
-    if _hides(outside["header"]):
+    if outside and _hides(outside["header"]):
         hidden.append("The X-Robots-Tag header says noindex")
-    if outside["blocked"]:
+    if outside and outside["blocked"]:
         hidden.append("robots.txt blocks this page")
     if hidden:
         hidden.append("fine if this app is private")
@@ -3015,17 +3024,27 @@ def judge_seo(address, probe, outside):
     here = urllib.parse.urlsplit(address)
     local = not is_web(address) or (here.hostname or "") in ("localhost", "127.0.0.1", "::1")
     rows = [row("S1", title, "The page has its own title and a description"),
-            row("S2", share, "A title, description and image are set for link previews"),
-            row("S3", hidden, "Nothing asks search engines to leave this page out")]
+            row("S2", share, "A title, description and image are set for link previews" if outside else
+                "The three tags are set. The image is not loaded here: the desktop tool checks it"),
+            row("S3", hidden, "Nothing asks search engines to leave this page out" if outside else
+                "No noindex meta tag. Headers and robots.txt are not read here: the desktop tool reads them")]
     if not probe["canonical"]:
         rows.append(row("S4", [], "No canonical link is set", "na"))
     elif local:
         rows.append(row("S4", [], "Not compared: this address is a local copy", "na"))
     else:
-        there = urllib.parse.urlsplit(urllib.parse.urljoin(address, probe["canonical"]))
-        wrong = [] if there.hostname == here.hostname else ["The canonical link points to " + _inert(there.netloc)]
+        try:
+            host = urllib.parse.urlsplit(urllib.parse.urljoin(address, probe["canonical"])).hostname or ""
+            wrong = [] if _host(host) == _host(here.hostname or "") else ["The canonical link points to " + _inert(_host(host))]
+        except ValueError:
+            wrong = ["The canonical link is not a valid address"]
         rows.append(row("S4", wrong, "The canonical link points to this site"))
     return rows
+
+
+def seo_page_rows(probe):
+    """S1-S4 as the browser extension judges them, from the page alone."""
+    return judge_seo(probe["url"], probe, None)
 
 
 def _seo_outside(address, probe):
@@ -3436,7 +3455,8 @@ def mobile_page_rows(probe):
 
 
 PAGE_ROW_FUNCS = {"ui": ui_page_rows, "design": design_page_rows, "wcag": wcag_page_rows,
-                  "lang": lang_page_rows, "mobile": mobile_page_rows}
+                  "lang": lang_page_rows, "mobile": mobile_page_rows,
+                  "seo": seo_page_rows}
 
 # Probe output with nothing found, one per function. The test uses it to see which rows each function decides.
 PAGE_ROW_INPUTS = (
@@ -3448,12 +3468,14 @@ PAGE_ROW_INPUTS = (
     ("lang", {"lang": "en", "script": "Latin", "share": 1, "letters": 100, "charset": "UTF-8", "mojibake": False}),
     ("mobile", {"link": False, "manifest": None, "error": "", "icons": [], "worker": False,
                 "viewport": "width=device-width", "theme": True, "apple": True, "small": [], "zoom": []}),
+    ("seo", {"title": "t", "description": "d", "ogTitle": "t", "ogDescription": "d", "ogImage": "i", "canonical": "",
+             "robots": "", "url": "https://example.com/"}),
 )
 
 # Every row the tool can emit, and where it can be judged. "page" rows the extension judges itself. "desktop" rows
 # need something a browser extension may not do, so the extension says so and never calls them a pass. "human" rows
 # need a person. "folder" rows read source code.
-_PAGE = set("U5 U7 U8 U13 R2 R3 R4 W1 W2 W3 W4 W5 W7 W8 W11 W12 W13 L1 L2 M10 M12 M13".split())
+_PAGE = set("U5 U7 U8 U13 R2 R3 R4 W1 W2 W3 W4 W5 W7 W8 W11 W12 W13 L1 L2 M10 M12 M13 S1 S2 S3 S4".split())
 EXTENSION_WHY = {
     "U1": "clicks things and presses Escape",
     "U2": "presses Tab through the page",
@@ -3495,6 +3517,8 @@ for _n in range(1, 12):
 for _n in range(1, 17):
     EXTENSION_ROWS["M%d" % _n] = ("folder" if _n <= 9 else "human" if _n >= 14 else
                                   "page" if "M%d" % _n in _PAGE else "desktop")
+for _n in range(1, 5):
+    EXTENSION_ROWS["S%d" % _n] = "page"
 
 EXTENSION_NAMES = {
     "U1": "No outline left behind", "U2": "Keyboard focus is visible", "U3": "Keyboard reaches everything",
@@ -3520,11 +3544,12 @@ EXTENSION_NAMES = {
     "M10": "Web app manifest makes it installable", "M11": "Service worker keeps it working offline",
     "M12": "Phone meta tags are set", "M13": "Phone controls follow Material and Human Interface sizes",
 }
-EXTENSION_PROBES = ("UI_HELPERS", "UI_BASICS", "DESIGN_PROBE", "WCAG_PROBE", "LANG_BASICS", "MOBILE_PROBE")
+EXTENSION_NAMES.update(SEO_NAME)
+EXTENSION_PROBES = ("UI_HELPERS", "UI_BASICS", "DESIGN_PROBE", "WCAG_PROBE", "LANG_BASICS", "MOBILE_PROBE", "SEO_PROBE")
 
 
 def _row_order(key):
-    return ("URPWLM".index(key[0]), int(key[1:]))
+    return ("URPWLMS".index(key[0]), int(key[1:]))
 
 
 def extension_rows():
@@ -3551,6 +3576,7 @@ def extension_probes():
     here = sys.modules[__name__]
     parts = ["  %s: %s" % (name, getattr(here, name).strip()) for name in EXTENSION_PROBES]
     parts.append("  ROWS: [\n%s\n  ]" % ",\n".join("    " + json.dumps(r, sort_keys=True) for r in extension_rows()))
+    parts.append("  STARTER_TITLES: %s" % json.dumps(list(STARTER_TITLES)))
     parts.append("  SCRIPTS_OF: %s" % json.dumps({k: sorted(v) for k, v in sorted(SCRIPTS_OF.items())}))
     return ("// Generated by: python3 shiplist.py extension --out extension\n"
             "// Do not edit this file. Change the probe in shiplist.py and generate it again.\n"

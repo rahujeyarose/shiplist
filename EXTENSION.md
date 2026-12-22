@@ -46,6 +46,12 @@ These rows are decided from the page as it is now, so nothing has to be clicked,
 | M10 | Web app manifest makes it installable | Name, start_url, display and 192 and 512 icons |
 | M12 | Phone meta tags are set | Viewport, theme-color and apple-touch-icon |
 | M13 | Phone controls follow Material and Human Interface sizes | Targets of 44px and inputs of 16px, at the width of the tab |
+| S1 | Title and description say what the page is | The title is your own, not a starter one, and there is a meta description |
+| S2 | A shared link shows a preview | `og:title`, `og:description` and `og:image` are set (the image is not loaded here) |
+| S3 | Search engines are not told to stay away | No robots meta tag says `noindex` (headers and `robots.txt` are not read here) |
+| S4 | The canonical address is this site | A canonical link, if set, points to the host of the page |
+
+The S rows are about link previews and search. They are never Red, and an app behind a sign-in does not need to be found by search.
 
 The rows that look at layout (R and M13) use the width of the tab as it is, so open the page at the size you care about. The score is never the 25-point score of the desktop tool. It is a count: how many of the rows judged on this page are green.
 

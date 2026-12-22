@@ -51,6 +51,10 @@
     M10: "Add a web app manifest with name, start_url, display and 192px and 512px icons, linked with <link rel=\"manifest\">.",
     M12: "Add a viewport meta tag, <meta name=\"theme-color\"> and <link rel=\"apple-touch-icon\"> to the head.",
     M13: "Make tap targets at least 44px (iOS) and 48px (Android), and text inputs 16px or larger.",
+    S1: "Give the page its own <title> that says what it is, and add <meta name=\"description\" content=\"...\"> with one sentence.",
+    S2: "Add og:title, og:description and og:image meta tags, with a full https address for an image about 1200 by 630 pixels.",
+    S3: "If people should find this page in search, remove noindex from the robots meta tag. If the app is private, leave it.",
+    S4: "Point <link rel=\"canonical\"> at the page's real address on this site, or remove it.",
   };
   const ABOUT = "https://github.com/rahujeyarose/shiplist";
   const RECHECK = "To check it again, open the page and click Run again in the Shiplist extension (or press Alt+Shift+S). The row turns green when it is fixed.";

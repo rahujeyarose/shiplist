@@ -146,7 +146,7 @@ python3 shiplist/shiplist.py ui https://your-site.example --seo
 | S3 | Search engines are not told to stay away | No `noindex` in a meta tag or header, and `robots.txt` does not block the page |
 | S4 | The canonical address is this site | A canonical link, if set, points to the host you tested (not compared on a local address) |
 
-The browser extension does not judge these rows.
+The browser extension judges these rows from the page alone: it does not load the share image or read headers and `robots.txt`.
 
 ## Check the rest by hand
 

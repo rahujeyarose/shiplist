@@ -49,7 +49,8 @@ def probe_data(browser):
     browser.call(shiplist.UI_HELPERS)
     design = browser.call(shiplist.DESIGN_PROBE)
     return {"ui": browser.call(shiplist.UI_BASICS), "design": design, "wcag": browser.call(shiplist.WCAG_PROBE),
-            "lang": browser.call(shiplist.LANG_BASICS), "mobile": browser.call(shiplist.MOBILE_PROBE)}
+            "lang": browser.call(shiplist.LANG_BASICS), "mobile": browser.call(shiplist.MOBILE_PROBE),
+            "seo": browser.call(shiplist.SEO_PROBE)}
 
 
 def js_decide(browser, fn, data):
@@ -58,7 +59,20 @@ def js_decide(browser, fn, data):
 
 
 LONG = ["button#%d" % i for i in range(7)]
+def seo_case(**changes):
+    return dict({"title": "Invoices", "description": "d", "ogTitle": "t", "ogDescription": "d", "ogImage": "/og.png",
+                 "canonical": "", "robots": "", "url": "https://example.com/a"}, **changes)
+
+
 EDGES = {
+    "seo": [seo_case(), seo_case(title="", description="", ogTitle="", ogImage=""), seo_case(title="VITE + React"),
+            seo_case(title="a|b<c>" + "x" * 100), seo_case(robots="max-image-preview:none"),
+            seo_case(robots="NOINDEX, nofollow"), seo_case(robots="follow,none"), seo_case(canonical="/a"),
+            seo_case(canonical="https://EXAMPLE.com:443/a"), seo_case(canonical="https://other.test:8443/a"),
+            seo_case(canonical="http://[broken"), seo_case(canonical="https://b\u00fccher.example/"),
+            seo_case(canonical="https://x.test/", url="http://localhost:3000/"),
+            seo_case(canonical="https://x.test/", url="http://[::1]:8000/"),
+            seo_case(canonical="https://x.test/", url="file:///tmp/a.html")],
     "ui": [{"images": LONG, "missing": ["no page title"], "zoom": ["width=device-width, maximum-scale=1"], "broken": ["#a", "#a", "#b"]},
            {"images": ["a|b`c<d>\ne", "x" * 80, "😀" * 60, "same", "same", "same", "same"], "missing": [], "zoom": [], "broken": []}],
     "design": [{"clipped": LONG, "tiny": ["p 9px"], "overlaps": []}, {"clipped": [], "tiny": [], "overlaps": ["a overlaps b"]}],

@@ -202,6 +202,19 @@ globalThis.__shiplistProbes = {
       .map((el) => sh.label(el) + " text is " + parseFloat(getComputedStyle(el).fontSize) + "px, under 16px"),
   };
 },
+  SEO_PROBE: () => {
+  const get = (selector, name) => (document.querySelector(selector)?.getAttribute(name) || "").trim();
+  return {
+    title: document.title.trim(),
+    description: get('meta[name="description" i]', "content"),
+    ogTitle: get('meta[property="og:title"]', "content"),
+    ogDescription: get('meta[property="og:description"]', "content"),
+    ogImage: get('meta[property="og:image"]', "content"),
+    canonical: get('link[rel="canonical" i]', "href"),
+    robots: get('meta[name="robots" i]', "content"),
+    url: location.href,
+  };
+},
   ROWS: [
     {"key": "U1", "kind": "desktop", "name": "No outline left behind", "why": "clicks things and presses Escape"},
     {"key": "U2", "kind": "desktop", "name": "Keyboard focus is visible", "why": "presses Tab through the page"},
@@ -267,7 +280,12 @@ globalThis.__shiplistProbes = {
     {"key": "M13", "kind": "page", "name": "Phone controls follow Material and Human Interface sizes"},
     {"key": "M14", "kind": "human", "name": "Navigation and back behaviour follow the platform", "note": "Needs a person: Android follows Material 3 (back, bottom navigation) and iOS follows the Human Interface Guidelines (swipe back, tab bar)"},
     {"key": "M15", "kind": "human", "name": "A screen reader works on a real phone", "note": "Needs a person: TalkBack on Android and VoiceOver on iOS can finish the main task"},
-    {"key": "M16", "kind": "human", "name": "Tested on real small and large devices", "note": "Needs a person: A small phone, a large phone and a tablet have been tried"}
+    {"key": "M16", "kind": "human", "name": "Tested on real small and large devices", "note": "Needs a person: A small phone, a large phone and a tablet have been tried"},
+    {"key": "S1", "kind": "page", "name": "Title and description say what the page is"},
+    {"key": "S2", "kind": "page", "name": "A shared link shows a preview"},
+    {"key": "S3", "kind": "page", "name": "Search engines are not told to stay away"},
+    {"key": "S4", "kind": "page", "name": "The canonical address is this site"}
   ],
+  STARTER_TITLES: ["react app", "vite app", "vite + react", "vite + react + ts", "create next app", "document", "untitled"],
   SCRIPTS_OF: {"ar": ["Arabic"], "be": ["Cyrillic"], "bg": ["Cyrillic"], "ca": ["Latin"], "ckb": ["Arabic"], "cs": ["Latin"], "da": ["Latin"], "de": ["Latin"], "el": ["Greek"], "en": ["Latin"], "es": ["Latin"], "et": ["Latin"], "fa": ["Arabic"], "fi": ["Latin"], "fr": ["Latin"], "he": ["Hebrew"], "hi": ["Devanagari"], "hr": ["Latin"], "hu": ["Latin"], "id": ["Latin"], "it": ["Latin"], "ja": ["Han", "Kana"], "ko": ["Han", "Hangul"], "lt": ["Latin"], "lv": ["Latin"], "mk": ["Cyrillic"], "mr": ["Devanagari"], "ms": ["Latin"], "nb": ["Latin"], "ne": ["Devanagari"], "nl": ["Latin"], "no": ["Latin"], "pl": ["Latin"], "ps": ["Arabic"], "pt": ["Latin"], "ro": ["Latin"], "ru": ["Cyrillic"], "sa": ["Devanagari"], "sd": ["Arabic"], "sk": ["Latin"], "sl": ["Latin"], "sq": ["Latin"], "sr": ["Cyrillic"], "sv": ["Latin"], "th": ["Thai"], "tr": ["Latin"], "ug": ["Arabic"], "uk": ["Cyrillic"], "ur": ["Arabic"], "vi": ["Latin"], "yi": ["Hebrew"], "zh": ["Han"]}
 };  // assigned, not declared with var: a var cannot be deleted again

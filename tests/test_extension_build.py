@@ -16,7 +16,7 @@ CLASSES = {"page", "desktop", "human", "folder"}
 
 class Classified(unittest.TestCase):
     def test_every_row_the_tool_can_emit_is_classified(self):
-        emitted = set(re.findall(r'"([URPWLM]\d{1,2})"', SOURCE))
+        emitted = set(re.findall(r'"([URPWLMS]\d{1,2})"', SOURCE))
         self.assertEqual(emitted, set(shiplist.EXTENSION_ROWS))
 
     def test_classes_are_known(self):

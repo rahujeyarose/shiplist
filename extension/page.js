@@ -121,7 +121,48 @@
     return rows;
   };
 
-  const decide = { ui: uiPageRows, design: designPageRows, wcag: wcagPageRows, lang: langPageRows, mobile: mobilePageRows };
+  // whole directives only: "max-image-preview:none" hides nothing
+  const hides = (value) => value.toLowerCase().split(",").some((part) => /^(?:[\w-]*bot\s*:\s*)?(?:noindex|none)$/.test(part.trim()));
+  const hostOf = (address, base) => new URL(address, base).hostname.replace(/^\[|\]$/g, "");
+
+  const seoPageRows = (probe) => {
+    const row = (key, name, problems, good, status) =>
+      [key, name, status || (problems.length ? "orange" : "green"), problems.join("; ") || good];
+    const title = [];
+    if (!probe.title) title.push("There is no title");
+    else if (P.STARTER_TITLES.includes(probe.title.toLowerCase())) title.push("The title is still the starter one: " + inert(probe.title));
+    if (!probe.description) title.push("There is no meta description");
+    const share = [["og:title", probe.ogTitle], ["og:description", probe.ogDescription], ["og:image", probe.ogImage]]
+      .filter(([, value]) => !value).map(([name]) => name + " is missing");
+    const hidden = [];
+    if (hides(probe.robots)) hidden.push("A robots meta tag says noindex", "fine if this app is private");
+    const s4 = "The canonical address is this site";
+    let canonical;
+    if (!probe.canonical) {
+      canonical = row("S4", s4, [], "No canonical link is set", "na");
+    } else if (!/^https?:/i.test(probe.url) || ["localhost", "127.0.0.1", "::1"].includes(hostOf(probe.url))) {
+      canonical = row("S4", s4, [], "Not compared: this address is a local copy", "na");
+    } else {
+      let wrong;
+      try {
+        const there = hostOf(probe.canonical, probe.url);
+        wrong = there === hostOf(probe.url) ? [] : ["The canonical link points to " + inert(there)];
+      } catch (e) {
+        wrong = ["The canonical link is not a valid address"];
+      }
+      canonical = row("S4", s4, wrong, "The canonical link points to this site");
+    }
+    return [
+      row("S1", "Title and description say what the page is", title, "The page has its own title and a description"),
+      row("S2", "A shared link shows a preview", share, "The three tags are set. The image is not loaded here: the desktop tool checks it"),
+      row("S3", "Search engines are not told to stay away", hidden,
+        "No noindex meta tag. Headers and robots.txt are not read here: the desktop tool reads them"),
+      canonical,
+    ];
+  };
+
+  const decide = { ui: uiPageRows, design: designPageRows, wcag: wcagPageRows, lang: langPageRows, mobile: mobilePageRows,
+    seo: seoPageRows };
   const toObject = ([key, name, status, evidence]) => ({ key, name, status, evidence });
 
   try {
@@ -162,6 +203,7 @@
       const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("ran out of time")), remaining()); });
       return Promise.race([P.MOBILE_PROBE(false), late]).finally(() => clearTimeout(timer));
     }, mobilePageRows);
+    await group("S", () => P.SEO_PROBE(), seoPageRows);
 
     for (const r of P.ROWS) if (r.kind === "human") rows.push({ key: r.key, name: r.name, status: "human", evidence: r.note });
     rows.sort(inOrder);

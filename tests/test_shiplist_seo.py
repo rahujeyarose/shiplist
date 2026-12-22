@@ -68,6 +68,26 @@ class Judged(unittest.TestCase):
                        robots="noindex", outside={"header": "noindex", "blocked": True})
         self.assertNotIn("red", [v[0] for v in worst.values()])
 
+    def test_only_the_noindex_and_none_directives_hide_a_page(self):
+        for fine in ("max-image-preview:none", "max-snippet:-1, max-video-preview: none", "index, follow"):
+            self.assertEqual(judged(robots=fine)["S3"][0], "green", fine)
+            self.assertEqual(judged(outside={"header": fine})["S3"][0], "green", fine)
+        for hidden in ("NOINDEX", "follow, none"):
+            self.assertEqual(judged(robots=hidden)["S3"][0], "orange", hidden)
+        self.assertEqual(judged(outside={"header": "googlebot: noindex"})["S3"][0], "orange")
+
+    def test_a_canonical_that_is_not_an_address_is_said_so(self):
+        status, why = judged(canonical="http://[broken")["S4"]
+        self.assertEqual(status, "orange")
+        self.assertIn("not a valid address", why)
+
+    def test_from_inside_the_page_it_says_what_it_did_not_check(self):
+        rows = {r[0]: r for r in shiplist.seo_page_rows(dict(GOOD, url="https://example.com/"))}
+        self.assertEqual([r[2] for r in rows.values()], ["green"] * 4)
+        self.assertIn("image is not loaded", rows["S2"][3])
+        self.assertIn("robots.txt", rows["S3"][3])
+        self.assertIn("desktop tool", rows["S3"][3])
+
     def test_text_from_the_page_is_inert(self):
         why = judged(canonical="https://a.test/|<b>`x`")["S4"][1]
         for bad in "|<>`":
@@ -134,6 +154,13 @@ class InChrome(unittest.TestCase):
     def test_the_rows_appear_only_when_asked_and_change_no_score(self):
         self.assertEqual(table(self.plain.stdout), {})
         self.assertEqual(shiplist.read_report(self.good.stdout), {})
+
+
+class InTheExtension(unittest.TestCase):
+    def test_the_four_rows_are_judged_on_the_page(self):
+        for n in range(1, 5):
+            self.assertEqual(shiplist.EXTENSION_ROWS["S%d" % n], "page")
+            self.assertEqual(shiplist.EXTENSION_NAMES["S%d" % n], shiplist.SEO_NAME["S%d" % n])
 
 
 class Command(unittest.TestCase):

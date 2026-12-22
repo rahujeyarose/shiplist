@@ -15,7 +15,9 @@ PROBES = (ROOT / "extension" / "probes.js").read_text(encoding="utf-8")
 PAGE = (ROOT / "extension" / "page.js").read_text(encoding="utf-8")
 
 CLEAN = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Clean</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A page that does its job."><meta property="og:title" content="Clean">
+<meta property="og:description" content="A page that does its job."><meta property="og:image" content="/og.png"></head>
 <body><main><h1>A clean page</h1><p>Some words that explain what this page is for and who it helps today.</p>
 <label for="e">Email</label><input id="e" type="email" autocomplete="email">
 <a href="#end">Jump to the end</a><h2 id="end">The end</h2></main></body></html>"""
